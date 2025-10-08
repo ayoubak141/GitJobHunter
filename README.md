@@ -1,7 +1,9 @@
 # GitJobHunter
 
-A Python script that checks job RSS feeds and posts new listings to Discord. Runs daily via GitHub Actions.(check the solution-with-github-action branch for the working version)
-
+A Python script that checks job RSS feeds and posts new listings to Discord. Runs daily via GitHub Actions.
+> 
+> Check the solution-with-github-action branch for the working version
+> 
 ## Project Status
 
 ⚠️ **This project is not completed yet but is functional** - The core features work as intended, but there may be ongoing improvements and additional features being developed.
