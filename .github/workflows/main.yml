@@ -6,9 +6,9 @@ on:
   schedule:
     - cron: '0 8 * * *' # Run daily at 8 AM UTC
   push:
-    branches: [ main ]
+    branches: [ solution-with-github-action ]
   pull_request:
-    branches: [ main ]
+    branches: [ solution-with-github-action ]
 
 permissions:
   contents: write
