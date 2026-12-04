@@ -14,7 +14,8 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from job_finder import (
     Config, load_config, load_seen_jobs, save_seen_jobs,
     sanitize_text, health_check, cleanup_old_jobs,
-    fetch_feed_async, send_discord_notification
+    fetch_feed_async, send_discord_notification,
+    parse_keywords, matches_keywords, write_action_outputs
 )
 
 
@@ -302,6 +303,76 @@ class TestDiscordNotification:
         # Should not raise an exception
         send_discord_notification(new_jobs)
 
+
+
+class TestKeywordFilter:
+    """Test keyword include/exclude filtering"""
+
+    def test_parse_keywords(self):
+        assert parse_keywords("Python, React ,,go\nRust") == ["python", "react", "go", "rust"]
+        assert parse_keywords("") == []
+        assert parse_keywords(None) == []
+
+    def test_no_filters_matches_everything(self):
+        assert matches_keywords("Senior Java Engineer", [], [])
+
+    def test_include_requires_a_match(self):
+        assert matches_keywords("Senior Python Developer", ["python", "go"], [])
+        assert not matches_keywords("Senior Java Developer", ["python", "go"], [])
+
+    def test_whole_term_matching(self):
+        assert matches_keywords("Go Developer", ["go"], [])
+        assert not matches_keywords("Google Ads Manager", ["go"], [])
+        assert matches_keywords("C++ Engineer", ["c++"], [])
+
+    def test_case_insensitive(self):
+        assert matches_keywords("PYTHON dev", ["python"], [])
+
+    def test_exclude_wins_over_include(self):
+        assert not matches_keywords("Senior Python Developer", ["python"], ["senior"])
+        assert not matches_keywords("Sales Manager", [], ["sales"])
+
+
+class TestActionOutputs:
+    """Test GitHub Actions outputs"""
+
+    def test_writes_outputs_and_json(self, tmp_path):
+        jobs_file = tmp_path / "out" / "jobs.json"
+        gh_output = tmp_path / "gh_output"
+        jobs = [{"title": "Dev", "link": "https://x.y/1"}]
+        with patch.object(Config, "JOBS_OUTPUT_FILE", str(jobs_file)), \
+                patch.dict(os.environ, {"GITHUB_OUTPUT": str(gh_output)}):
+            write_action_outputs(jobs)
+        assert json.loads(jobs_file.read_text()) == jobs
+        out = gh_output.read_text()
+        assert "new-jobs-count=1" in out
+        assert f"jobs-json={jobs_file}" in out
+
+    def test_no_github_output_env_is_safe(self, tmp_path):
+        with patch.object(Config, "JOBS_OUTPUT_FILE", ""), \
+                patch.dict(os.environ, {}, clear=True):
+            write_action_outputs([])  # must not raise
+
+
+class TestDeliveryResult:
+    """send_discord_notification reports whether delivery succeeded"""
+
+    @patch("job_finder.requests.post")
+    def test_returns_true_on_success(self, mock_post):
+        mock_post.return_value.raise_for_status.return_value = None
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"):
+            assert send_discord_notification([{"title": "Dev", "link": "https://x.y/1"}]) is True
+
+    @patch("job_finder.requests.post")
+    def test_returns_false_on_http_error(self, mock_post):
+        import requests as _requests
+        mock_post.side_effect = _requests.exceptions.ConnectionError("down")
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"):
+            assert send_discord_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+
+    def test_returns_false_without_webhook(self):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", None):
+            assert send_discord_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
 
 if __name__ == "__main__":
     pytest.main([__file__])

@@ -27,6 +27,10 @@ class Config:
     CLEANUP_AGE_DAYS: int = int(os.getenv("CLEANUP_AGE_DAYS", "30"))
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
     FEED_FAILURE_THRESHOLD: int = int(os.getenv("FEED_FAILURE_THRESHOLD", "5"))  # Consecutive failures before disabling
+    KEYWORDS: str = os.getenv("KEYWORDS", "")  # Comma-separated; title must match at least one
+    EXCLUDE_KEYWORDS: str = os.getenv("EXCLUDE_KEYWORDS", "")  # Comma-separated; title matching any is dropped
+    LOG_FILE: str = os.getenv("LOG_FILE", "")  # Empty disables file logging
+    JOBS_OUTPUT_FILE: str = os.getenv("JOBS_OUTPUT_FILE", "")  # Optional JSON dump of sent jobs
 
 
 # --- Schema Validation ---
@@ -68,13 +72,14 @@ def setup_logging():
         "%(asctime)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s"
     )
 
-    # File handler
-    try:
-        file_handler = logging.FileHandler("job_finder.log")
-        file_handler.setFormatter(formatter)
-        logger.addHandler(file_handler)
-    except Exception as e:
-        print(f"Warning: Could not create log file: {e}")
+    # File handler (opt-in via LOG_FILE)
+    if Config.LOG_FILE:
+        try:
+            file_handler = logging.FileHandler(Config.LOG_FILE)
+            file_handler.setFormatter(formatter)
+            logger.addHandler(file_handler)
+        except Exception as e:
+            print(f"Warning: Could not create log file: {e}")
 
     # Console handler
     console_handler = logging.StreamHandler()
@@ -109,6 +114,53 @@ def sanitize_text(text: str | None, max_length: int = 500) -> str:
         text = text[:max_length-3] + "..."
     
     return text
+
+
+def parse_keywords(raw: str | None) -> List[str]:
+    """Split a comma/newline separated keyword list into clean lowercase terms."""
+    if not raw:
+        return []
+    return [k.strip().lower() for k in re.split(r"[,\n]", raw) if k.strip()]
+
+
+def _contains_term(text: str, term: str) -> bool:
+    """Case-insensitive whole-term match ("go" matches "Go developer", not "Google")."""
+    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def matches_keywords(title: str, include: List[str], exclude: List[str]) -> bool:
+    """Return True if the title passes the include/exclude keyword filters."""
+    if any(_contains_term(title, term) for term in exclude):
+        return False
+    if include and not any(_contains_term(title, term) for term in include):
+        return False
+    return True
+
+
+def _ensure_parent_dir(path: str) -> None:
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+
+
+def write_action_outputs(sent_jobs: List[Dict[str, Any]]) -> None:
+    """Write the jobs JSON file and GitHub Actions step outputs, when configured."""
+    if Config.JOBS_OUTPUT_FILE:
+        try:
+            _ensure_parent_dir(Config.JOBS_OUTPUT_FILE)
+            with open(Config.JOBS_OUTPUT_FILE, "w") as f:
+                json.dump(sent_jobs, f, indent=2)
+        except Exception as e:
+            logger.error(f"Error writing jobs output file: {e}")
+
+    github_output = os.getenv("GITHUB_OUTPUT")
+    if github_output:
+        try:
+            with open(github_output, "a") as f:
+                f.write(f"new-jobs-count={len(sent_jobs)}\n")
+                f.write(f"jobs-json={Config.JOBS_OUTPUT_FILE}\n")
+        except Exception as e:
+            logger.error(f"Error writing GitHub outputs: {e}")
 
 
 def health_check() -> List[str]:
@@ -206,6 +258,7 @@ def load_seen_jobs() -> Dict[str, str]:
 def save_seen_jobs(seen_jobs: Dict[str, str]) -> None:
     """Saves seen job links with timestamps to seen_jobs.json."""
     try:
+        _ensure_parent_dir(Config.SEEN_JOBS_FILE)
         with open(Config.SEEN_JOBS_FILE, "w") as f:
             json.dump(seen_jobs, f, indent=2)
         logger.info(f"Saved {len(seen_jobs)} seen job entries")
@@ -227,6 +280,7 @@ def load_feed_health() -> Dict[str, Dict[str, Any]]:
 def save_feed_health(feed_health: Dict[str, Dict[str, Any]]) -> None:
     """Save feed health tracking data."""
     try:
+        _ensure_parent_dir(Config.FEED_HEALTH_FILE)
         with open(Config.FEED_HEALTH_FILE, "w") as f:
             json.dump(feed_health, f, indent=2)
     except Exception as e:
@@ -440,11 +494,15 @@ def validate_timestamp(timestamp_str: str | None) -> str | None:
         return None
 
 
-def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> None:
-    """Sends mobile-optimized job notifications to Discord with enhanced formatting."""
+def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
+    """Sends mobile-optimized job notifications to Discord.
+
+    Returns True when every batch was delivered (or there was nothing to send),
+    False when the webhook is missing or any batch failed.
+    """
     if not Config.DISCORD_WEBHOOK_URL:
         logger.warning("DISCORD_WEBHOOK_URL not set. Skipping notification.")
-        return
+        return False
 
     # Limit to prevent overwhelming notifications
     if len(new_jobs) > Config.MAX_JOBS_PER_RUN:
@@ -514,8 +572,9 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> None:
 
     if not embeds:
         logger.warning("No valid embeds created. Skipping notification.")
-        return
+        return True
 
+    all_sent = True
     # Discord has a limit of 10 embeds per message
     for i in range(0, len(embeds), 10):
         chunk = embeds[i : i + 10]
@@ -553,6 +612,7 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> None:
                 time.sleep(1)
 
         except requests.exceptions.RequestException as e:
+            all_sent = False
             logger.error(
                 f"Error sending Discord notification for jobs {chunk_start}-{chunk_end}: {e}"
             )
@@ -564,7 +624,10 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> None:
                 except:
                     logger.error("Could not read error response from Discord API")
         except Exception as e:
+            all_sent = False
             logger.error(f"Unexpected error sending Discord notification: {e}")
+
+    return all_sent
 
 
 async def main() -> None:
@@ -587,6 +650,11 @@ async def main() -> None:
     seen_jobs = load_seen_jobs()
     feed_health = load_feed_health()
     new_jobs = []
+    include_terms = parse_keywords(Config.KEYWORDS)
+    exclude_terms = parse_keywords(Config.EXCLUDE_KEYWORDS)
+    filtered_out = 0
+    if include_terms or exclude_terms:
+        logger.info(f"Keyword filter: include={include_terms} exclude={exclude_terms}")
 
     logger.info("Starting job search...")
 
@@ -619,8 +687,14 @@ async def main() -> None:
                     job_link = entry.get("link")
                     if job_link and job_link not in seen_jobs:
                         job_title = sanitize_text(str(entry.get("title", "No Title")))
-                        logger.info(f"Found new job: {job_title}")
+                        # Mark as seen either way so filtered jobs aren't re-evaluated
+                        seen_jobs[str(job_link)] = datetime.now().isoformat()
 
+                        if not matches_keywords(job_title, include_terms, exclude_terms):
+                            filtered_out += 1
+                            continue
+
+                        logger.info(f"Found new job: {job_title}")
                         new_jobs.append(
                             {
                                 "title": job_title,
@@ -630,8 +704,6 @@ async def main() -> None:
                             }
                         )
 
-                        # Add with timestamp
-                        seen_jobs[str(job_link)] = datetime.now().isoformat()
                         logger.debug(f"Job link: {job_link}")
             except (AttributeError, TypeError) as e:
                 logger.error(f"Invalid feed structure from {feed_config['name']}: {e}")
@@ -642,14 +714,27 @@ async def main() -> None:
     # Save feed health data
     save_feed_health(feed_health)
 
+    if filtered_out:
+        logger.info(f"Filtered out {filtered_out} jobs by keywords")
+
+    sent_jobs = new_jobs[: Config.MAX_JOBS_PER_RUN]
+    delivered = True
     if new_jobs:
         logger.info(
             f"Found a total of {len(new_jobs)} new jobs. Sending notification..."
         )
-        send_discord_notification(new_jobs)
-        save_seen_jobs(seen_jobs)
+        delivered = send_discord_notification(new_jobs)
     else:
         logger.info("No new jobs found.")
+
+    if delivered:
+        # Persist seen jobs (filtered-out jobs are remembered too)
+        save_seen_jobs(seen_jobs)
+    else:
+        # Don't mark jobs as seen if Discord never got them; retry next run
+        logger.error("Discord delivery failed; seen jobs NOT saved so they will be retried next run.")
+        sent_jobs = []
+    write_action_outputs(sent_jobs)
 
     # Log feed health summary
     disabled_feeds = [name for name, health in feed_health.items() if health.get("disabled")]

@@ -6,3 +6,10 @@ __pycache__/
 
 # Virtual environment
 venv/
+
+# Runtime state
+job_finder.log
+seen_jobs.json
+feed_health.json
+.gitjobhunter/
+.pytest_cache/

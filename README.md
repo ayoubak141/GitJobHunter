@@ -1,173 +1,108 @@
-# GitJobHunter
+# 💼 GitJobHunter
 
-A Python script that checks job RSS feeds and posts new listings to Discord. Runs daily via GitHub Actions.
+**Fresh jobs in your Discord every morning.** GitJobHunter is a GitHub Action that checks public job RSS feeds, filters them by your keywords and posts new listings to a Discord channel.
 
-## Project Status
+- 🆓 Runs free on GitHub Actions, with no server and no account
+- 📡 **Public RSS feeds only, with no scraping**
+- 🎯 Keyword include/exclude filters
+- 🔁 Remembers what it already sent, so you never get duplicates
+- 🧩 Outputs the new jobs as JSON for use in your own workflow steps
 
-⚠️ **This project is not completed yet but is functional** - The core features work as intended, but there may be ongoing improvements and additional features being developed.
+**👉 [Generate your workflow in 30 seconds](https://ayoubak141.github.io/GitJobHunter/)**
 
-## What it does
+---
 
-- Checks 13 pre-configured job RSS feeds (WeWorkRemotely, RemoteOK, Indeed, etc.)
-- Filters out jobs you've already seen 
-- Sends new jobs to your Discord channel
-- Runs automatically every day at 8 AM UTC
+## Quick start
 
-## Requirements
+1. In Discord: *Server Settings → Integrations → Webhooks → New Webhook*, copy the URL.
+2. In any repo you own (a new private one is fine): *Settings → Secrets and variables → Actions*, add a secret named `DISCORD_WEBHOOK_URL`.
+3. Add `.github/workflows/gitjobhunter.yml`:
 
-- Python 3.10+
-- Discord webhook URL
-- GitHub account (for automated runs)
-
-## Setup Options
-
-### Option 1: GitHub Actions (Recommended)
-
-**Step 1: Get Discord Webhook**
-- Open Discord and go to your server
-- Right-click the channel where you want job notifications
-- Select `Edit Channel` → `Integrations` → `Webhooks`
-- Click `Create Webhook`
-- Give it a name (e.g., "Job Hunter") and optionally set an avatar
-- Click `Copy Webhook URL` - save this URL
-- Click `Save Changes`
-
-**Step 2: Setup GitHub Actions**
-- Fork this repository to your GitHub account
-- In your forked repo, go to `Settings` → `Secrets and variables` → `Actions`
-- Click `New repository secret`
-- Name: `DISCORD_WEBHOOK_URL`
-- Value: paste your Discord webhook URL
-- Click `Add secret`
-
-**Step 3: Enable Actions**
-- Go to the `Actions` tab in your repository
-- Click `I understand my workflows, go ahead and enable them`
-- The bot will now run automatically daily at 8 AM UTC
-
-### Option 2: Run Locally
-
-## Testing
-**Step 1: Clone and Install**
-```bash
-git clone https://github.com/YOUR_USERNAME/GitJobHunter.git
-cd GitJobHunter
-pip install -r requirements.txt
-```
-
-**Step 2: Get Discord Webhook (same as above)**
-- Open Discord → your server → right-click channel
-- Edit Channel → Integrations → Webhooks → Create Webhook
-- Copy the webhook URL
-
-**Step 3: Set Environment Variable**
-```bash
-export DISCORD_WEBHOOK_URL="your_discord_webhook_url_here"
-```
-
-**Step 4: Run the Script**
-```bash
-python job_finder.py
-```
-
-**Step 5: Schedule It (Optional)**
-Add to your crontab to run daily:
-```bash
-crontab -e
-# Add this line to run daily at 8 AM:
-0 8 * * * cd /path/to/GitJobHunter && python job_finder.py
-```
-
-## GitHub Actions Details
-
-**Manual Trigger:**
-- Go to your repo → `Actions` → `GitJobhunter` → `Run workflow`
-
-**View Logs:**
-- Go to `Actions` tab → click on latest workflow run → click on job to see logs
-
-**Customize Schedule:**
-Edit `.github/workflows/main.yml` and change the cron schedule:
 ```yaml
-schedule:
-  - cron: '0 8 * * *'  # Currently 8 AM UTC daily
+name: GitJobHunter
+on:
+  schedule:
+    - cron: '0 8 * * *'   # daily at 08:00 UTC
+  workflow_dispatch:
+permissions:
+  contents: write         # needed to save seen jobs
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ayoubak141/GitJobHunter@v1
+        with:
+          discord-webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          keywords: 'python, react, devops'
+          exclude-keywords: 'senior, sr'
 ```
 
-## Discord Webhook Setup (Detailed)
+4. Open the **Actions** tab, then *GitJobHunter → Run workflow*.
 
-**What is a Discord Webhook?**
-A webhook is a URL that allows external applications to send messages to your Discord channel.
+The first run posts up to `max-jobs` listings and remembers the rest. After that you only get jobs that are new.
 
-**Step-by-Step Instructions:**
+## Inputs
 
-1. **Open Discord** (desktop app or web)
-2. **Go to your server** where you want job notifications
-3. **Right-click on the text channel** you want to use
-4. **Select "Edit Channel"** from the menu
-5. **Click "Integrations"** in the left sidebar
-6. **Click "Webhooks"** 
-7. **Click "Create Webhook"** button
-8. **Configure the webhook:**
-   - Name: "Job Hunter" (or any name you like)
-   - Avatar: Optional - upload an image
-   - Channel: Should already be selected
-9. **Click "Copy Webhook URL"** - this is what you need
-10. **Click "Save Changes"**
+| Input | Required | Default | Description |
+|---|---|---|---|
+| `discord-webhook` | ✅ | none | Discord webhook URL. Pass it in from a secret. |
+| `keywords` | | *(all jobs)* | Comma-separated. The job title must match at least one. Whole words, case-insensitive (`go` matches "Go Developer", not "Google"). |
+| `exclude-keywords` | | | Comma-separated. Jobs whose title matches any are dropped. Exclusions win over keywords. |
+| `max-jobs` | | `25` | Maximum jobs posted per run. |
+| `feeds-file` | | *(built-in list)* | Path in your repo to a custom feeds JSON file (see below). |
+| `state-dir` | | `.gitjobhunter` | Where seen jobs and feed health are stored in your repo. |
+| `commit-state` | | `true` | Commit `state-dir` back to your repo. Turn it off only if you persist state another way. |
+| `python-version` | | `3.11` | Python used to run the action. |
 
-**Test Your Webhook:**
-```bash
-curl -X POST "YOUR_WEBHOOK_URL" \
-  -H "Content-Type: application/json" \
-  -d '{"content":"✅ Job Hunter webhook is working!"}'
+## Outputs
+
+| Output | Description |
+|---|---|
+| `new-jobs-count` | Number of jobs posted in this run |
+| `jobs-json` | Path to a JSON file with those jobs (`title`, `link`, `source_name`, `published`) |
+
+Example: do something extra when jobs were found:
+
+```yaml
+      - uses: ayoubak141/GitJobHunter@v1
+        id: hunt
+        with:
+          discord-webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      - if: steps.hunt.outputs.new-jobs-count != '0'
+        run: jq -r '.[].title' "${{ steps.hunt.outputs.jobs-json }}"
 ```
 
-## Job Sources
+## Built-in feeds
 
-The script checks these RSS feeds:
-- WeWorkRemotely (all jobs + programming)
-- RemoteOK 
-- Remotive
-- Hacker News jobs
-- Indeed (remote software engineer)
-- Monster, Craigslist, Upwork (examples)
+We Work Remotely (All, Programming, DevOps & SysAdmin, Design), Hacker News Jobs, Hacker News "Who is hiring", Jobicy, Himalayas and Python.org Jobs. See [`config.json`](config.json).
 
-*Total: 13 feeds configured in `config.json`*
+### Custom feeds
 
-## Troubleshooting
+Create a JSON file in your repo and pass it as `feeds-file`. The [generator](https://ayoubak141.github.io/GitJobHunter/) can build it for you.
 
-**Not getting notifications?**
-```bash
-# Test your webhook
-curl -X POST "YOUR_WEBHOOK_URL" -H "Content-Type: application/json" -d '{"content":"Test"}'
+```json
+{
+  "feeds": [
+    { "name": "My Feed", "url": "https://example.com/jobs.rss", "source": "Example", "category": "custom", "params": null }
+  ]
+}
 ```
 
-**Want to see what's happening?**
-```bash
-export LOG_LEVEL="DEBUG"
-python job_finder.py
-```
+Feeds that fail 5 runs in a row are paused automatically (tracked in `state-dir/feed_health.json`). A single successful fetch turns them back on.
 
-**Check GitHub Actions logs:**
-Go to your repo → Actions → latest workflow run
+## How it works
 
-## 🚀 Upcoming Features (Next Few Days)
+1. Fetches every feed at the same time, with retries and backoff.
+2. Skips links it has already seen (stored in `state-dir/seen_jobs.json`, pruned after 30 days).
+3. Applies your keyword filters.
+4. Posts the new jobs to Discord in batches of 10.
+5. Commits the updated state back to your repo. If the Discord delivery fails, the state isn't saved, so those jobs are retried on the next run.
 
-We're actively working on several exciting enhancements to make GitJobHunter even more powerful and intelligent:
+## Contributing
 
-### 🎯 Smart Job Filtering
-- **Keyword filtering system** - Include/exclude jobs based on specific keywords, technologies, or requirements
-- **Location-based filtering** - Filter jobs by geographic location, remote-only options, or specific cities/countries
-- **Job type classification** - Automatically categorize and filter jobs by employment type (full-time, contract, freelance, part-time)
-
-### 🤖 AI-Powered Job Matching
-- **CV-based job matching** - Upload your CV/resume and get an AI-powered matching score for each job posting
-- **Intelligent job ranking** - Jobs will be ranked by relevance to your skills and experience
-- **Personalized recommendations** - Get tailored job suggestions based on your profile and preferences
-
-These features will transform GitJobHunter from a simple job aggregator into an intelligent career assistant that helps you find the most relevant opportunities while filtering out the noise.
-
-Stay tuned for updates! 🎉
+New feeds, new outputs (Slack, Telegram, email) and fixes are very welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/ayoubak141/GitJobHunter/labels/good%20first%20issue).
 
 ## License
 
-MIT
+[MIT](LICENSE)
