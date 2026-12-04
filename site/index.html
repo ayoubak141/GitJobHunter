@@ -106,20 +106,6 @@
           </details>
         </section>
 
-        <section class="group">
-          <h2>Repository <span class="optional">optional</span></h2>
-          <div class="row">
-            <label class="field">
-              <span class="label">owner/repo</span>
-              <input id="repo" type="text" placeholder="yourname/job-alerts" spellcheck="false" />
-            </label>
-            <label class="field narrow">
-              <span class="label">Branch</span>
-              <input id="branch" type="text" value="main" spellcheck="false" />
-            </label>
-          </div>
-          <p class="help">Used only to build links to your repo. Nothing is sent anywhere.</p>
-        </section>
       </form>
 
       <!-- Output -->
@@ -129,19 +115,16 @@
             <code class="filename">.github/workflows/gitjobhunter.yml</code>
             <div class="actions">
               <button class="btn" data-copy="yaml-out" type="button">Copy</button>
-              <button class="btn" id="download" type="button">Download</button>
-              <a class="btn btn-primary" id="create-link" href="#" target="_blank" rel="noopener" aria-disabled="true">Create on GitHub</a>
+              <button class="btn btn-primary" id="download" type="button">Download</button>
             </div>
           </div>
           <pre class="code"><code id="yaml-out"></code></pre>
-          <p class="help" id="create-help">Enter your repository to open this file directly on GitHub.</p>
 
           <div id="feeds-file-block" hidden>
             <div class="file-head">
               <code class="filename">.github/gitjobhunter-feeds.json</code>
               <div class="actions">
                 <button class="btn" data-copy="feeds-out" type="button">Copy</button>
-                <a class="btn" id="create-feeds-link" href="#" target="_blank" rel="noopener" aria-disabled="true">Create on GitHub</a>
               </div>
             </div>
             <pre class="code"><code id="feeds-out"></code></pre>

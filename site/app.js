@@ -3,10 +3,8 @@
   'use strict';
 
   var ACTION_REF = 'ayoubak141/GitJobHunter@v1';
-  var WORKFLOW_PATH = '.github/workflows/gitjobhunter.yml';
   var FEEDS_PATH = '.github/gitjobhunter-feeds.json';
-  var REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-  var FIELDS = ['keywords', 'exclude', 'frequency', 'hour', 'max-jobs', 'repo', 'branch'];
+  var FIELDS = ['keywords', 'exclude', 'frequency', 'hour', 'max-jobs'];
 
   var state = {
     defaultFeeds: [],
@@ -163,28 +161,6 @@
     });
   }
 
-  // --- Repo links ------------------------------------------------------------------
-
-  function repoInfo() {
-    var repo = $('repo').value.trim()
-      .replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
-    var branch = $('branch').value.trim() || 'main';
-    var valid = REPO_RE.test(repo);
-    $('repo').setAttribute('aria-invalid', repo && !valid ? 'true' : 'false');
-    return valid ? { repo: repo, branch: branch } : null;
-  }
-
-  function newFileUrl(info, path, content) {
-    return 'https://github.com/' + info.repo + '/new/' + encodeURIComponent(info.branch) +
-      '?filename=' + encodeURIComponent(path) + '&value=' + encodeURIComponent(content);
-  }
-
-  function setLink(a, href) {
-    a.href = href || '#';
-    a.setAttribute('aria-disabled', href ? 'false' : 'true');
-    if (href) a.removeAttribute('tabindex'); else a.setAttribute('tabindex', '-1');
-  }
-
   // --- Render ----------------------------------------------------------------------
 
   function render() {
@@ -202,21 +178,6 @@
     var total = state.defaultFeeds.length + state.custom.length;
     var on = selectedDefaults().length + state.custom.length;
     $('feed-count').textContent = !total ? '' : (on === 0 ? 'none selected' : on + ' of ' + total);
-
-    var info = repoInfo();
-    setLink($('create-link'), info ? newFileUrl(info, WORKFLOW_PATH, currentYaml) : '');
-    setLink($('create-feeds-link'), info && changed ? newFileUrl(info, FEEDS_PATH, feedsJson) : '');
-    $('create-help').hidden = !!info;
-
-    if (info) {
-      $('secret-link').href = 'https://github.com/' + info.repo + '/settings/secrets/actions/new';
-      $('secret-link').textContent = 'Open secrets for ' + info.repo;
-      $('actions-link').href = 'https://github.com/' + info.repo + '/actions/workflows/gitjobhunter.yml';
-    } else {
-      $('secret-link').href = 'https://docs.github.com/actions/security-guides/using-secrets-in-github-actions';
-      $('secret-link').textContent = 'How to add a secret';
-      $('actions-link').href = 'https://docs.github.com/actions/managing-workflow-runs/manually-running-a-workflow';
-    }
 
     saveToUrl();
   }
