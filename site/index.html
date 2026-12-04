@@ -19,27 +19,28 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="./">💼 GitJobHunter</a>
+      <a class="brand" href="./">GitJobHunter</a>
       <nav class="topnav">
         <a href="https://github.com/ayoubak141/GitJobHunter" target="_blank" rel="noopener">GitHub</a>
-        <button id="theme-toggle" class="button-secondary small" type="button" aria-label="Toggle dark mode">🌓</button>
+        <button id="theme-toggle" class="button-secondary small" type="button">Dark mode</button>
       </nav>
     </div>
   </header>
 
   <main class="container">
     <section class="hero">
-      <h1>Fresh jobs in your Discord every morning.</h1>
+      <h1>Job listings from RSS feeds, posted to Discord</h1>
       <p class="lead">
-        A GitHub Action that checks public job RSS feeds, filters by your keywords and posts new
-        listings to Discord. It runs free on GitHub Actions, uses <strong>RSS feeds only, with no scraping</strong>, and needs no server.
+        GitJobHunter is a GitHub Action. On a schedule, it reads public job feeds, keeps the titles
+        that match your keywords and posts them to a Discord webhook. It runs in your own repo on
+        GitHub's free Actions minutes.
       </p>
     </section>
 
     <div class="layout">
       <!-- Left: options -->
       <section class="card" aria-labelledby="opts-title">
-        <h2 id="opts-title">1. Choose your options</h2>
+        <h2 id="opts-title">Options</h2>
 
         <label class="field">
           <span class="label">Keywords <span class="muted">(job title must match at least one)</span></span>
@@ -69,7 +70,7 @@
 
         <fieldset class="field">
           <legend class="label">Feeds</legend>
-          <div id="feeds" class="feeds"><p class="muted">Loading feeds…</p></div>
+          <div id="feeds" class="feeds"><p class="muted">Loading…</p></div>
         </fieldset>
 
         <details class="field">
@@ -85,37 +86,37 @@
 
       <!-- Right: output -->
       <section class="card" aria-labelledby="out-title">
-        <h2 id="out-title">2. Copy your workflow</h2>
-        <p class="muted">Save it as <code>.github/workflows/gitjobhunter.yml</code> in any repo you own. A new private repo works.</p>
+        <h2 id="out-title">Workflow file</h2>
+        <p class="muted">Save as <code>.github/workflows/gitjobhunter.yml</code> in a repo you own. It can be private.</p>
         <div class="code-wrap">
           <button class="button-primary copy" data-target="yaml-out" type="button">Copy</button>
           <pre><code id="yaml-out"></code></pre>
         </div>
 
         <div id="feeds-file-block" hidden>
-          <p class="muted">You changed the feed list, so also save this as <code>.github/gitjobhunter-feeds.json</code>:</p>
+          <p class="muted">Your feed list differs from the default. Save this as <code>.github/gitjobhunter-feeds.json</code>:</p>
           <div class="code-wrap">
             <button class="button-primary copy" data-target="feeds-out" type="button">Copy</button>
             <pre><code id="feeds-out"></code></pre>
           </div>
         </div>
 
-        <h2>3. Connect Discord</h2>
+        <h2>Setup</h2>
         <ol class="steps">
           <li>In Discord, open <em>Server Settings → Integrations → Webhooks</em>, create a webhook and copy its URL.</li>
           <li>In your repo: <em>Settings → Secrets and variables → Actions → New repository secret</em>, named <code>DISCORD_WEBHOOK_URL</code>.</li>
           <li>Commit the workflow, then open the <em>Actions</em> tab and click <em>Run workflow</em> to test it.</li>
         </ol>
         <p class="muted small">
-          The first run posts up to your max-jobs limit and remembers the rest, so later runs only show jobs that are new.
-          Seen jobs are stored in <code>.gitjobhunter/</code> in your repo.
+          The first run posts up to the max-jobs limit and marks everything else as seen.
+          Seen jobs are stored in <code>.gitjobhunter/</code>.
         </p>
       </section>
     </div>
   </main>
 
   <footer class="container footer muted small">
-    MIT licensed · <a href="https://github.com/ayoubak141/GitJobHunter" target="_blank" rel="noopener">Contribute a feed</a>
+    MIT license · <a href="https://github.com/ayoubak141/GitJobHunter" target="_blank" rel="noopener">Source</a> · <a href="https://github.com/ayoubak141/GitJobHunter/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Add a feed</a>
   </footer>
 
   <script src="app.js"></script>
