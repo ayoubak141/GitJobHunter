@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest tests/ -v --tb=short
+      - name: Lint (non-blocking)
+        run: python -m flake8 job_finder.py --max-line-length=120 --ignore=E203,W503 || true
+
+  # Runs the action itself (without Discord or state commits) to catch packaging errors
+  action-smoke-test:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run GitJobHunter from this checkout
+        id: hunt
+        uses: ./
+        with:
+          discord-webhook: 'https://discord.invalid/webhook-smoke-test'
+          keywords: 'python, devops'
+          max-jobs: '1'
+          commit-state: 'false'
+      - name: Show outputs
+        run: |
+          echo "new-jobs-count=${{ steps.hunt.outputs.new-jobs-count }}"
+          test -f "${{ steps.hunt.outputs.jobs-json }}"

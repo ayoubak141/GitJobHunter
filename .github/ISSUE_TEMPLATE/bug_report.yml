@@ -1,0 +1,20 @@
+name: Bug report
+description: Something isn't working
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Your workflow YAML (remove secrets)
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output from the Actions run
+      render: text

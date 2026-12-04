@@ -1,0 +1,13 @@
+{
+  "feeds": [
+    {"name": "We Work Remotely - All Jobs", "url": "https://weworkremotely.com/remote-jobs.rss", "source": "We Work Remotely", "category": "remote/general", "params": null},
+    {"name": "We Work Remotely - Programming", "url": "https://weworkremotely.com/categories/remote-programming-jobs.rss", "source": "We Work Remotely", "category": "remote/tech", "params": null},
+    {"name": "We Work Remotely - DevOps & SysAdmin", "url": "https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss", "source": "We Work Remotely", "category": "remote/tech", "params": null},
+    {"name": "We Work Remotely - Design", "url": "https://weworkremotely.com/categories/remote-design-jobs.rss", "source": "We Work Remotely", "category": "remote/design", "params": null},
+    {"name": "Hacker News Jobs", "url": "https://hnrss.org/jobs", "source": "Hacker News (via hnrss.org)", "category": "tech/startups", "params": null},
+    {"name": "Hacker News Who Is Hiring", "url": "https://hnrss.org/whoishiring/jobs", "source": "Hacker News (via hnrss.org)", "category": "tech/startups", "params": null},
+    {"name": "Jobicy - Remote Jobs", "url": "https://jobicy.com/feed/job_feed", "source": "Jobicy", "category": "remote/general", "params": null},
+    {"name": "Himalayas - Remote Jobs", "url": "https://himalayas.app/jobs/rss", "source": "Himalayas", "category": "remote/general", "params": null},
+    {"name": "Python.org Jobs", "url": "https://www.python.org/jobs/feed/rss/", "source": "Python Software Foundation", "category": "tech/python", "params": null}
+  ]
+}

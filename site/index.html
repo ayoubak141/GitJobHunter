@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitJobHunter: Workflow Generator</title>
+  <meta name="description" content="Generate a GitHub Actions workflow that posts new jobs from public RSS feeds to your Discord, filtered by your keywords." />
+  <link rel="stylesheet" href="style.css" />
+  <script>
+    // Apply saved/system theme before paint to avoid a flash
+    (function () {
+      var t = localStorage.getItem('gjh-theme');
+      if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="./">💼 GitJobHunter</a>
+      <nav class="topnav">
+        <a href="https://github.com/ayoubak141/GitJobHunter" target="_blank" rel="noopener">GitHub</a>
+        <button id="theme-toggle" class="button-secondary small" type="button" aria-label="Toggle dark mode">🌓</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Fresh jobs in your Discord every morning.</h1>
+      <p class="lead">
+        A GitHub Action that checks public job RSS feeds, filters by your keywords and posts new
+        listings to Discord. It runs free on GitHub Actions, uses <strong>RSS feeds only, with no scraping</strong>, and needs no server.
+      </p>
+    </section>
+
+    <div class="layout">
+      <!-- Left: options -->
+      <section class="card" aria-labelledby="opts-title">
+        <h2 id="opts-title">1. Choose your options</h2>
+
+        <label class="field">
+          <span class="label">Keywords <span class="muted">(job title must match at least one)</span></span>
+          <input id="keywords" type="text" placeholder="python, react, devops" autocomplete="off" />
+        </label>
+
+        <label class="field">
+          <span class="label">Exclude keywords <span class="muted">(drop jobs whose title matches any)</span></span>
+          <input id="exclude" type="text" placeholder="senior, sr, sales" autocomplete="off" />
+        </label>
+
+        <div class="row">
+          <label class="field">
+            <span class="label">Max jobs per run</span>
+            <input id="max-jobs" type="number" min="1" max="100" value="25" />
+          </label>
+          <label class="field">
+            <span class="label">Schedule (UTC)</span>
+            <select id="schedule">
+              <option value="0 8 * * *">Daily at 08:00</option>
+              <option value="0 8,18 * * *">Twice a day (08:00, 18:00)</option>
+              <option value="0 */6 * * *">Every 6 hours</option>
+              <option value="0 8 * * 1-5">Weekdays at 08:00</option>
+            </select>
+          </label>
+        </div>
+
+        <fieldset class="field">
+          <legend class="label">Feeds</legend>
+          <div id="feeds" class="feeds"><p class="muted">Loading feeds…</p></div>
+        </fieldset>
+
+        <details class="field">
+          <summary class="label">Add your own RSS feed</summary>
+          <div class="row add-feed">
+            <input id="custom-name" type="text" placeholder="Feed name" />
+            <input id="custom-url" type="url" placeholder="https://example.com/jobs.rss" />
+            <button id="custom-add" class="button-secondary" type="button">Add</button>
+          </div>
+          <p id="custom-error" class="error" hidden></p>
+        </details>
+      </section>
+
+      <!-- Right: output -->
+      <section class="card" aria-labelledby="out-title">
+        <h2 id="out-title">2. Copy your workflow</h2>
+        <p class="muted">Save it as <code>.github/workflows/gitjobhunter.yml</code> in any repo you own. A new private repo works.</p>
+        <div class="code-wrap">
+          <button class="button-primary copy" data-target="yaml-out" type="button">Copy</button>
+          <pre><code id="yaml-out"></code></pre>
+        </div>
+
+        <div id="feeds-file-block" hidden>
+          <p class="muted">You changed the feed list, so also save this as <code>.github/gitjobhunter-feeds.json</code>:</p>
+          <div class="code-wrap">
+            <button class="button-primary copy" data-target="feeds-out" type="button">Copy</button>
+            <pre><code id="feeds-out"></code></pre>
+          </div>
+        </div>
+
+        <h2>3. Connect Discord</h2>
+        <ol class="steps">
+          <li>In Discord, open <em>Server Settings → Integrations → Webhooks</em>, create a webhook and copy its URL.</li>
+          <li>In your repo: <em>Settings → Secrets and variables → Actions → New repository secret</em>, named <code>DISCORD_WEBHOOK_URL</code>.</li>
+          <li>Commit the workflow, then open the <em>Actions</em> tab and click <em>Run workflow</em> to test it.</li>
+        </ol>
+        <p class="muted small">
+          The first run posts up to your max-jobs limit and remembers the rest, so later runs only show jobs that are new.
+          Seen jobs are stored in <code>.gitjobhunter/</code> in your repo.
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="container footer muted small">
+    MIT licensed · <a href="https://github.com/ayoubak141/GitJobHunter" target="_blank" rel="noopener">Contribute a feed</a>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

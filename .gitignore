@@ -1,0 +1,15 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment
+venv/
+
+# Runtime state
+job_finder.log
+seen_jobs.json
+feed_health.json
+.gitjobhunter/
+.pytest_cache/

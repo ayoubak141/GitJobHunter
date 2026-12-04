@@ -1,0 +1,23 @@
+name: New feed suggestion
+description: Suggest a public job RSS feed to add to the built-in list
+labels: [feed, good first issue]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Feed URL
+      placeholder: https://example.com/jobs.rss
+    validations:
+      required: true
+  - type: input
+    id: audience
+    attributes:
+      label: Who is it useful for?
+      placeholder: Remote frontend developers, jobs in Morocco, ...
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: It is a public RSS/Atom feed (not a scraped page)
+          required: true
