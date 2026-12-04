@@ -3,25 +3,39 @@
   'use strict';
 
   var ACTION_REF = 'ayoubak141/GitJobHunter@v1';
+  var WORKFLOW_PATH = '.github/workflows/gitjobhunter.yml';
   var FEEDS_PATH = '.github/gitjobhunter-feeds.json';
+  var REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+  var FIELDS = ['keywords', 'exclude', 'frequency', 'hour', 'max-jobs', 'repo', 'branch'];
 
   var state = {
-    defaultFeeds: [],   // from config.json
-    selected: {},       // url -> bool (default feeds)
-    custom: []          // user-added feeds
+    defaultFeeds: [],
+    off: {},        // url -> true when a default feed is unchecked
+    custom: []      // user-added feeds
   };
+  var loading = true;
+  var currentYaml = '';
 
   var $ = function (id) { return document.getElementById(id); };
 
-  // --- Helpers ---------------------------------------------------------------
+  // --- Helpers -----------------------------------------------------------------
 
-  // Quote a value as a single-quoted YAML scalar
   function yamlQuote(value) {
     return "'" + String(value).replace(/'/g, "''") + "'";
   }
 
-  function cleanList(raw) {
-    return raw.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean).join(', ');
+  function splitList(raw) {
+    return raw.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function uniqueList(items) {
+    var seen = {};
+    return items.filter(function (k) {
+      var key = k.toLowerCase();
+      if (seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
   }
 
   function isHttpUrl(value) {
@@ -33,31 +47,75 @@
     }
   }
 
-  // --- Generation ------------------------------------------------------------
+  function hostOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // --- Schedule: local hour -> UTC cron ---------------------------------------------
+
+  function localToUtc(hour) {
+    var d = new Date();
+    d.setHours(hour, 0, 0, 0);
+    return { h: d.getUTCHours(), m: d.getUTCMinutes() };
+  }
+
+  function buildCron() {
+    var freq = $('frequency').value;
+    var t = localToUtc(parseInt($('hour').value, 10) || 0);
+    if (freq === '6h') return '0 */6 * * *';
+    if (freq === '12h') return t.m + ' ' + t.h + ',' + ((t.h + 12) % 24) + ' * * *';
+    if (freq === 'weekdays') return t.m + ' ' + t.h + ' * * 1-5';
+    return t.m + ' ' + t.h + ' * * *';
+  }
+
+  function describeSchedule() {
+    var freq = $('frequency').value;
+    if (freq === '6h') return 'Runs at 00:00, 06:00, 12:00 and 18:00 UTC.';
+    var t = localToUtc(parseInt($('hour').value, 10) || 0);
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* ignore */ }
+    var text = 'That is ' + pad(t.h) + ':' + pad(t.m) + ' UTC';
+    if (freq === '12h') text += ' and ' + pad((t.h + 12) % 24) + ':' + pad(t.m) + ' UTC';
+    text += tz ? ', based on your time zone (' + tz + ').' : '.';
+    return text + ' GitHub may start scheduled runs a few minutes late.';
+  }
+
+  // --- Generation ---------------------------------------------------------------------
+
+  function selectedDefaults() {
+    return state.defaultFeeds.filter(function (f) { return !state.off[f.url]; });
+  }
 
   function feedListChanged() {
-    var allDefaults = state.defaultFeeds.every(function (f) { return state.selected[f.url]; });
-    return !allDefaults || state.custom.length > 0;
+    return selectedDefaults().length !== state.defaultFeeds.length || state.custom.length > 0;
+  }
+
+  function maxJobs() {
+    return Math.min(100, Math.max(1, parseInt($('max-jobs').value, 10) || 25));
   }
 
   function buildFeedsJson() {
-    var feeds = state.defaultFeeds.filter(function (f) { return state.selected[f.url]; })
-      .concat(state.custom);
-    return JSON.stringify({ feeds: feeds }, null, 2);
+    return JSON.stringify({ feeds: selectedDefaults().concat(state.custom) }, null, 2) + '\n';
   }
 
   function buildYaml() {
-    var keywords = cleanList($('keywords').value);
-    var exclude = cleanList($('exclude').value);
-    var maxJobs = Math.min(100, Math.max(1, parseInt($('max-jobs').value, 10) || 25));
-    var cron = $('schedule').value;
-
+    var keywords = uniqueList(splitList($('keywords').value)).join(', ');
+    var exclude = uniqueList(splitList($('exclude').value)).join(', ');
     var lines = [
       'name: GitJobHunter',
       '',
       'on:',
       '  schedule:',
-      '    - cron: ' + yamlQuote(cron),
+      '    - cron: ' + yamlQuote(buildCron()),
       '  workflow_dispatch:',
       '',
       'permissions:',
@@ -74,129 +132,314 @@
     ];
     if (keywords) lines.push('          keywords: ' + yamlQuote(keywords));
     if (exclude) lines.push('          exclude-keywords: ' + yamlQuote(exclude));
-    if (maxJobs !== 25) lines.push('          max-jobs: ' + yamlQuote(maxJobs));
+    if (maxJobs() !== 25) lines.push('          max-jobs: ' + yamlQuote(maxJobs()));
     if (feedListChanged()) lines.push('          feeds-file: ' + yamlQuote(FEEDS_PATH));
     return lines.join('\n') + '\n';
   }
 
-  function render() {
-    $('yaml-out').textContent = buildYaml();
-    var changed = feedListChanged();
-    $('feeds-file-block').hidden = !changed;
-    if (changed) $('feeds-out').textContent = buildFeedsJson();
+  // Light YAML coloring with DOM nodes (no innerHTML)
+  function renderYaml(target, text) {
+    target.textContent = '';
+    var lines = text.replace(/\n$/, '').split('\n');
+    lines.forEach(function (line, i) {
+      var m = line.match(/^(\s*(?:- )?)([A-Za-z_][\w-]*)(:)(.*)$/);
+      if (m) {
+        target.append(m[1], el('span', 'k', m[2]), m[3]);
+        appendValue(target, m[4]);
+      } else {
+        target.append(line);
+      }
+      if (i < lines.length - 1) target.append('\n');
+    });
   }
 
-  // --- Feed list UI -------------------------------------------------------------
+  function appendValue(target, rest) {
+    rest.split(/(\s+#.*$|'(?:[^']|'')*'|\$\{\{[^}]*\}\})/).forEach(function (p) {
+      if (!p) return;
+      if (/^\s+#/.test(p)) target.append(el('span', 'c', p));
+      else if (p.charAt(0) === "'") target.append(el('span', 's', p));
+      else if (p.indexOf('${{') === 0) target.append(el('span', 'e', p));
+      else target.append(p);
+    });
+  }
+
+  // --- Repo links ------------------------------------------------------------------
+
+  function repoInfo() {
+    var repo = $('repo').value.trim()
+      .replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
+    var branch = $('branch').value.trim() || 'main';
+    var valid = REPO_RE.test(repo);
+    $('repo').setAttribute('aria-invalid', repo && !valid ? 'true' : 'false');
+    return valid ? { repo: repo, branch: branch } : null;
+  }
+
+  function newFileUrl(info, path, content) {
+    return 'https://github.com/' + info.repo + '/new/' + encodeURIComponent(info.branch) +
+      '?filename=' + encodeURIComponent(path) + '&value=' + encodeURIComponent(content);
+  }
+
+  function setLink(a, href) {
+    a.href = href || '#';
+    a.setAttribute('aria-disabled', href ? 'false' : 'true');
+    if (href) a.removeAttribute('tabindex'); else a.setAttribute('tabindex', '-1');
+  }
+
+  // --- Render ----------------------------------------------------------------------
+
+  function render() {
+    currentYaml = buildYaml();
+    renderYaml($('yaml-out'), currentYaml);
+
+    $('hour-field').hidden = $('frequency').value === '6h';
+    $('schedule-help').textContent = describeSchedule();
+
+    var changed = feedListChanged();
+    var feedsJson = changed ? buildFeedsJson() : '';
+    $('feeds-file-block').hidden = !changed;
+    $('feeds-out').textContent = feedsJson;
+
+    var total = state.defaultFeeds.length + state.custom.length;
+    var on = selectedDefaults().length + state.custom.length;
+    $('feed-count').textContent = !total ? '' : (on === 0 ? 'none selected' : on + ' of ' + total);
+
+    var info = repoInfo();
+    setLink($('create-link'), info ? newFileUrl(info, WORKFLOW_PATH, currentYaml) : '');
+    setLink($('create-feeds-link'), info && changed ? newFileUrl(info, FEEDS_PATH, feedsJson) : '');
+    $('create-help').hidden = !!info;
+
+    if (info) {
+      $('secret-link').href = 'https://github.com/' + info.repo + '/settings/secrets/actions/new';
+      $('secret-link').textContent = 'Open secrets for ' + info.repo;
+      $('actions-link').href = 'https://github.com/' + info.repo + '/actions/workflows/gitjobhunter.yml';
+    } else {
+      $('secret-link').href = 'https://docs.github.com/actions/security-guides/using-secrets-in-github-actions';
+      $('secret-link').textContent = 'How to add a secret';
+      $('actions-link').href = 'https://docs.github.com/actions/managing-workflow-runs/manually-running-a-workflow';
+    }
+
+    saveToUrl();
+  }
+
+  // --- Feed list ---------------------------------------------------------------------
+
+  function feedGroup(title) {
+    var wrap = el('div');
+    wrap.appendChild(el('p', 'feed-group-title', title));
+    return wrap;
+  }
 
   function renderFeeds() {
     var box = $('feeds');
     box.textContent = '';
 
-    state.defaultFeeds.forEach(function (feed) {
-      var label = document.createElement('label');
-      label.className = 'feed';
-      var cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = !!state.selected[feed.url];
-      cb.addEventListener('change', function () {
-        state.selected[feed.url] = cb.checked;
-        render();
-      });
-      var name = document.createElement('span');
-      name.textContent = feed.name;
-      var tag = document.createElement('span');
-      tag.className = 'tag';
-      tag.textContent = feed.category || '';
-      label.append(cb, name, tag);
-      box.appendChild(label);
+    var groups = {};
+    var order = [];
+    state.defaultFeeds.forEach(function (f) {
+      var g = (f.category || 'other').split('/')[0];
+      if (!groups[g]) { groups[g] = []; order.push(g); }
+      groups[g].push(f);
     });
 
-    state.custom.forEach(function (feed, i) {
-      var row = document.createElement('div');
-      row.className = 'feed';
-      var name = document.createElement('span');
-      name.textContent = feed.name;
-      var rm = document.createElement('button');
-      rm.type = 'button';
-      rm.className = 'remove';
-      rm.textContent = 'remove';
-      rm.addEventListener('click', function () {
-        state.custom.splice(i, 1);
-        renderFeeds();
-        render();
+    order.forEach(function (g) {
+      var wrap = feedGroup(g);
+      groups[g].forEach(function (feed) {
+        var label = el('label', 'feed');
+        var cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = !state.off[feed.url];
+        cb.addEventListener('change', function () {
+          if (cb.checked) delete state.off[feed.url]; else state.off[feed.url] = true;
+          render();
+        });
+        label.append(cb, el('span', '', feed.name), el('span', 'host', hostOf(feed.url)));
+        wrap.appendChild(label);
       });
-      row.append(name, rm);
-      box.appendChild(row);
+      box.appendChild(wrap);
     });
+
+    if (state.custom.length) {
+      var wrap = feedGroup('yours');
+      state.custom.forEach(function (feed, i) {
+        var row = el('div', 'feed');
+        var rm = el('button', 'link remove', 'Remove');
+        rm.type = 'button';
+        rm.setAttribute('aria-label', 'Remove ' + feed.name);
+        rm.addEventListener('click', function () {
+          state.custom.splice(i, 1);
+          renderFeeds();
+          render();
+        });
+        row.append(el('span', '', feed.name), el('span', 'host', hostOf(feed.url)), rm);
+        wrap.appendChild(row);
+      });
+      box.appendChild(wrap);
+    }
   }
 
   function addCustomFeed() {
     var name = $('custom-name').value.trim();
     var url = $('custom-url').value.trim();
     var err = $('custom-error');
+    var message = '';
     if (!name || !isHttpUrl(url)) {
-      err.textContent = 'Enter a name and a valid http(s) RSS URL.';
-      err.hidden = false;
-      return;
+      message = 'Enter a name and a full http(s) URL to an RSS or Atom feed.';
+    } else if (state.defaultFeeds.concat(state.custom).some(function (f) { return f.url === url; })) {
+      message = 'That feed is already in the list.';
     }
-    err.hidden = true;
+    err.textContent = message;
+    err.hidden = !message;
+    if (message) return;
+
     state.custom.push({ name: name, url: url, source: name, category: 'custom', params: null });
     $('custom-name').value = '';
     $('custom-url').value = '';
     renderFeeds();
     render();
+    $('custom-name').focus();
   }
 
-  // --- Wiring ------------------------------------------------------------------
+  // --- URL state: shareable and survives refresh ---------------------------------------
 
-  function copyFrom(button) {
-    var text = $(button.dataset.target).textContent;
-    var done = function () {
-      button.textContent = 'Copied!';
-      button.classList.add('done');
-      setTimeout(function () { button.textContent = 'Copy'; button.classList.remove('done'); }, 1500);
-    };
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done);
-    } else {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      done();
+  function saveToUrl() {
+    if (loading) return;
+    var p = new URLSearchParams();
+    FIELDS.forEach(function (id) {
+      var input = $(id);
+      var def = input.tagName === 'SELECT'
+        ? (Array.prototype.find.call(input.options, function (o) { return o.defaultSelected; }) || input.options[0]).value
+        : input.defaultValue;
+      if (input.value && input.value !== def) p.set(id, input.value);
+    });
+    var off = state.defaultFeeds.filter(function (f) { return state.off[f.url]; })
+      .map(function (f) { return f.url; });
+    if (off.length) p.set('off', JSON.stringify(off));
+    if (state.custom.length) {
+      p.set('custom', JSON.stringify(state.custom.map(function (f) { return [f.name, f.url]; })));
     }
+    var hash = p.toString();
+    history.replaceState(null, '', hash ? '#' + hash : location.pathname + location.search);
   }
 
-  ['keywords', 'exclude', 'max-jobs', 'schedule'].forEach(function (id) {
+  function loadFromUrl() {
+    var p = new URLSearchParams(location.hash.slice(1));
+    FIELDS.forEach(function (id) {
+      if (p.has(id)) $(id).value = p.get(id);
+    });
+    try {
+      JSON.parse(p.get('off') || '[]').forEach(function (u) { state.off[u] = true; });
+      JSON.parse(p.get('custom') || '[]').forEach(function (pair) {
+        if (Array.isArray(pair) && pair[0] && isHttpUrl(pair[1])) {
+          var name = String(pair[0]).slice(0, 100);
+          state.custom.push({ name: name, url: pair[1], source: name, category: 'custom', params: null });
+        }
+      });
+    } catch (e) { /* ignore a malformed hash */ }
+  }
+
+  // --- Actions ---------------------------------------------------------------------
+
+  function flash(button, text) {
+    if (button.dataset.label === undefined) button.dataset.label = button.textContent;
+    clearTimeout(button._t);
+    button.textContent = text;
+    button.classList.add('done');
+    button._t = setTimeout(function () {
+      button.textContent = button.dataset.label;
+      button.classList.remove('done');
+    }, 1400);
+  }
+
+  function copyText(text, button) {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { flash(button, 'Copied'); });
+      return;
+    }
+    var ta = el('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    flash(button, 'Copied');
+  }
+
+  function download(name, text) {
+    var a = el('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+
+  function addPreset(button) {
+    var merged = uniqueList(splitList($('keywords').value).concat(splitList(button.dataset.preset)));
+    $('keywords').value = merged.join(', ');
+    flash(button, 'Added');
+    render();
+  }
+
+  function syncThemeLabel() {
+    $('theme-toggle').textContent =
+      document.documentElement.classList.contains('dark') ? 'Light mode' : 'Dark mode';
+  }
+
+  // --- Init ------------------------------------------------------------------------
+
+  (function fillHours() {
+    var sel = $('hour');
+    for (var h = 0; h < 24; h++) {
+      var o = el('option', '', pad(h) + ':00');
+      o.value = String(h);
+      if (h === 8) { o.selected = true; o.defaultSelected = true; }
+      sel.appendChild(o);
+    }
+  })();
+
+  FIELDS.forEach(function (id) {
     $(id).addEventListener('input', render);
+    $(id).addEventListener('change', render);
   });
   $('custom-add').addEventListener('click', addCustomFeed);
-  document.querySelectorAll('.copy').forEach(function (b) {
-    b.addEventListener('click', function () { copyFrom(b); });
+  $('custom-url').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); addCustomFeed(); }
   });
-  function syncThemeLabel() {
-    $('theme-toggle').textContent = document.documentElement.classList.contains('dark') ? 'Light mode' : 'Dark mode';
-  }
+  $('feeds-all').addEventListener('click', function () { state.off = {}; renderFeeds(); render(); });
+  $('feeds-none').addEventListener('click', function () {
+    state.defaultFeeds.forEach(function (f) { state.off[f.url] = true; });
+    renderFeeds();
+    render();
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () { copyText($(b.dataset.copy).textContent, b); });
+  });
+  document.querySelectorAll('[data-preset]').forEach(function (b) {
+    b.addEventListener('click', function () { addPreset(b); });
+  });
+  $('download').addEventListener('click', function () { download('gitjobhunter.yml', currentYaml); });
   $('theme-toggle').addEventListener('click', function () {
     var dark = document.documentElement.classList.toggle('dark');
     localStorage.setItem('gjh-theme', dark ? 'dark' : 'light');
     syncThemeLabel();
   });
-  syncThemeLabel();
 
+  syncThemeLabel();
+  loadFromUrl();
   render();
 
   fetch('config.json')
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (cfg) {
       state.defaultFeeds = (cfg.feeds || []).filter(function (f) { return f.enabled !== false; });
-      state.defaultFeeds.forEach(function (f) { state.selected[f.url] = true; });
       renderFeeds();
-      render();
     })
     .catch(function () {
-      $('feeds').innerHTML = '<p class="error">Feed list failed to load. The workflow still uses the built-in feeds.</p>';
+      $('feeds').textContent = '';
+      $('feeds').appendChild(el('p', 'error', 'Feed list failed to load. The workflow still uses the built-in feeds.'));
+    })
+    .then(function () {
+      loading = false;
+      render();
     });
 })();
