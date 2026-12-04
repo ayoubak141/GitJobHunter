@@ -58,10 +58,10 @@
       'on:',
       '  schedule:',
       '    - cron: ' + yamlQuote(cron),
-      '  workflow_dispatch: # lets you run it manually from the Actions tab',
+      '  workflow_dispatch:',
       '',
       'permissions:',
-      '  contents: write # needed to save seen jobs',
+      '  contents: write  # commits .gitjobhunter/ state',
       '',
       'jobs:',
       '  hunt:',
@@ -115,11 +115,11 @@
       var row = document.createElement('div');
       row.className = 'feed';
       var name = document.createElement('span');
-      name.textContent = '➕ ' + feed.name;
+      name.textContent = feed.name;
       var rm = document.createElement('button');
       rm.type = 'button';
       rm.className = 'remove';
-      rm.textContent = 'Remove';
+      rm.textContent = 'remove';
       rm.addEventListener('click', function () {
         state.custom.splice(i, 1);
         renderFeeds();
@@ -176,10 +176,15 @@
   document.querySelectorAll('.copy').forEach(function (b) {
     b.addEventListener('click', function () { copyFrom(b); });
   });
+  function syncThemeLabel() {
+    $('theme-toggle').textContent = document.documentElement.classList.contains('dark') ? 'Light mode' : 'Dark mode';
+  }
   $('theme-toggle').addEventListener('click', function () {
     var dark = document.documentElement.classList.toggle('dark');
     localStorage.setItem('gjh-theme', dark ? 'dark' : 'light');
+    syncThemeLabel();
   });
+  syncThemeLabel();
 
   render();
 
@@ -192,6 +197,6 @@
       render();
     })
     .catch(function () {
-      $('feeds').innerHTML = '<p class="error">Could not load the feed list. The built-in feeds will still be used.</p>';
+      $('feeds').innerHTML = '<p class="error">Feed list failed to load. The workflow still uses the built-in feeds.</p>';
     });
 })();

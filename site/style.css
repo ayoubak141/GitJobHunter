@@ -60,8 +60,8 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .topnav { display: flex; gap: 1rem; align-items: center; }
 
 .hero { padding: 2.5rem 0 1.5rem; max-width: 720px; }
-.hero h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.2; margin: 0 0 0.75rem; }
-.lead { color: var(--text-secondary); font-size: 1.125rem; margin: 0; }
+.hero h1 { font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.25; margin: 0 0 0.75rem; font-weight: 650; }
+.lead { color: var(--text-secondary); font-size: 1rem; margin: 0; max-width: 62ch; }
 
 .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
@@ -70,7 +70,6 @@ code { font-family: var(--mono); font-size: 0.9em; }
   background: var(--surface);
   border: 1px solid var(--neutral-200);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-sm);
   padding: 1.5rem;
   min-width: 0;
 }
@@ -109,7 +108,7 @@ input:focus, select:focus { outline: 2px solid var(--accent-primary); outline-of
 }
 .feed:hover { background: var(--surface-variant); }
 .feed .tag { margin-left: auto; font-size: 0.75rem; color: var(--text-muted); }
-.feed .remove { margin-left: auto; background: none; border: 0; color: var(--accent-danger); cursor: pointer; font-size: 0.8125rem; }
+.feed .remove { margin-left: auto; background: none; border: 0; color: var(--text-secondary); cursor: pointer; font-size: 0.8125rem; text-decoration: underline; }
 
 .button-primary, .button-secondary {
   font: inherit; font-size: 0.875rem; font-weight: 500;
