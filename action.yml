@@ -19,6 +19,30 @@ inputs:
     description: 'Telegram chat ID to send new job listings to.'
     required: false
     default: ''
+  smtp-host:
+    description: 'SMTP server host for email output (e.g. smtp.gmail.com). Uses STARTTLS.'
+    required: false
+    default: ''
+  smtp-port:
+    description: 'SMTP server port.'
+    required: false
+    default: '587'
+  smtp-username:
+    description: 'SMTP username. Empty = no login.'
+    required: false
+    default: ''
+  smtp-password:
+    description: 'SMTP password or app password. Store it as a repository secret and pass it in.'
+    required: false
+    default: ''
+  email-to:
+    description: 'Recipient address(es) for the daily digest email.'
+    required: false
+    default: ''
+  email-from:
+    description: 'Sender address for the digest email.'
+    required: false
+    default: ''
   keywords:
     description: 'Comma-separated keywords. A job title must match at least one (whole-word, case-insensitive). Empty = all jobs.'
     required: false
@@ -75,6 +99,12 @@ runs:
         DISCORD_WEBHOOK_URL: ${{ inputs.discord-webhook }}
         TELEGRAM_BOT_TOKEN: ${{ inputs.telegram-bot-token }}
         TELEGRAM_CHAT_ID: ${{ inputs.telegram-chat-id }}
+        SMTP_HOST: ${{ inputs.smtp-host }}
+        SMTP_PORT: ${{ inputs.smtp-port }}
+        SMTP_USERNAME: ${{ inputs.smtp-username }}
+        SMTP_PASSWORD: ${{ inputs.smtp-password }}
+        EMAIL_TO: ${{ inputs.email-to }}
+        EMAIL_FROM: ${{ inputs.email-from }}
         KEYWORDS: ${{ inputs.keywords }}
         EXCLUDE_KEYWORDS: ${{ inputs.exclude-keywords }}
         MAX_JOBS_PER_RUN: ${{ inputs.max-jobs }}
@@ -93,8 +123,16 @@ runs:
           fi
           has_telegram=true
         fi
-        if [ "$has_discord" = false ] && [ "$has_telegram" = false ]; then
-          echo "::error::No output configured. Set discord-webhook or both telegram-bot-token and telegram-chat-id."
+        has_email=false
+        if [ -n "$SMTP_HOST" ] || [ -n "$EMAIL_TO" ] || [ -n "$EMAIL_FROM" ]; then
+          if [ -z "$SMTP_HOST" ] || [ -z "$EMAIL_TO" ] || [ -z "$EMAIL_FROM" ]; then
+            echo "::error::smtp-host, email-to and email-from must all be set to use email output."
+            exit 1
+          fi
+          has_email=true
+        fi
+        if [ "$has_discord" = false ] && [ "$has_telegram" = false ] && [ "$has_email" = false ]; then
+          echo "::error::No output configured. Set discord-webhook, both telegram-bot-token and telegram-chat-id, or smtp-host with email-to and email-from."
           exit 1
         fi
         if [ -n "$FEEDS_FILE_INPUT" ]; then

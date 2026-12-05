@@ -8,7 +8,10 @@ import requests
 import logging
 import html
 import re
+import smtplib
+import ssl
 from datetime import datetime, timedelta
+from email.message import EmailMessage
 from urllib.parse import urlencode
 from typing import Optional, List, Dict, Any
 import jsonschema
@@ -19,6 +22,12 @@ class Config:
     DISCORD_WEBHOOK_URL: Optional[str] = os.getenv("DISCORD_WEBHOOK_URL")
     TELEGRAM_BOT_TOKEN: Optional[str] = os.getenv("TELEGRAM_BOT_TOKEN")
     TELEGRAM_CHAT_ID: Optional[str] = os.getenv("TELEGRAM_CHAT_ID")
+    SMTP_HOST: Optional[str] = os.getenv("SMTP_HOST")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT") or "587")  # STARTTLS port; empty string falls back to 587
+    SMTP_USERNAME: Optional[str] = os.getenv("SMTP_USERNAME")
+    SMTP_PASSWORD: Optional[str] = os.getenv("SMTP_PASSWORD")
+    EMAIL_TO: Optional[str] = os.getenv("EMAIL_TO")
+    EMAIL_FROM: Optional[str] = os.getenv("EMAIL_FROM")
     CONFIG_FILE: str = os.getenv("CONFIG_FILE", "config.json")
     SEEN_JOBS_FILE: str = os.getenv("SEEN_JOBS_FILE", "seen_jobs.json")
     FEED_HEALTH_FILE: str = os.getenv("FEED_HEALTH_FILE", "feed_health.json")
@@ -736,6 +745,59 @@ def send_telegram_notification(new_jobs: List[Dict[str, Any]]) -> bool:
     return all_sent
 
 
+def send_email_notification(new_jobs: List[Dict[str, Any]]) -> bool:
+    """Sends one digest email with the new jobs over SMTP.
+
+    Uses STARTTLS and, when SMTP_USERNAME is set, logs in with SMTP_PASSWORD.
+    The body is plain text with an HTML alternative. Returns True on success.
+    """
+    if not Config.SMTP_HOST or not Config.EMAIL_TO or not Config.EMAIL_FROM:
+        logger.warning("SMTP_HOST, EMAIL_TO or EMAIL_FROM not set. Skipping email notification.")
+        return False
+
+    if not new_jobs:
+        return True
+
+    if len(new_jobs) > Config.MAX_JOBS_PER_RUN:
+        new_jobs = new_jobs[: Config.MAX_JOBS_PER_RUN]
+
+    count = len(new_jobs)
+    msg = EmailMessage()
+    msg["Subject"] = f"GitJobHunter: {count} new job{'s' if count != 1 else ''}"
+    msg["From"] = Config.EMAIL_FROM
+    msg["To"] = Config.EMAIL_TO
+
+    text_lines = [f"{count} new job{'s' if count != 1 else ''} found:", ""]
+    html_items = []
+    for job in new_jobs:
+        title = job.get("title", "No Title")
+        link = job.get("link", "")
+        source = job.get("source_name", "")
+        text_lines.append(f"- {title} ({source}): {link}")
+        html_items.append(
+            f'<li><a href="{html.escape(link, quote=True)}">{html.escape(title)}</a>'
+            f" ({html.escape(source)})</li>"
+        )
+    msg.set_content("\n".join(text_lines) + "\n")
+    msg.add_alternative(
+        f"<html><body><h3>{count} new job{'s' if count != 1 else ''} found</h3>"
+        f"<ul>{''.join(html_items)}</ul></body></html>",
+        subtype="html",
+    )
+
+    try:
+        with smtplib.SMTP(Config.SMTP_HOST, Config.SMTP_PORT, timeout=Config.REQUEST_TIMEOUT) as server:
+            server.starttls(context=ssl.create_default_context())
+            if Config.SMTP_USERNAME:
+                server.login(Config.SMTP_USERNAME, Config.SMTP_PASSWORD or "")
+            server.send_message(msg)
+        logger.info(f"Sent email digest with {count} jobs.")
+        return True
+    except (smtplib.SMTPException, OSError) as e:
+        logger.error(f"Error sending email notification: {e}")
+        return False
+
+
 def send_notifications(new_jobs: List[Dict[str, Any]]) -> bool:
     """Send notifications to every configured output.
 
@@ -746,6 +808,8 @@ def send_notifications(new_jobs: List[Dict[str, Any]]) -> bool:
         results.append(send_discord_notification(new_jobs))
     if Config.TELEGRAM_BOT_TOKEN and Config.TELEGRAM_CHAT_ID:
         results.append(send_telegram_notification(new_jobs))
+    if Config.SMTP_HOST and Config.EMAIL_TO and Config.EMAIL_FROM:
+        results.append(send_email_notification(new_jobs))
 
     if not results:
         logger.warning("No notification outputs configured. Skipping notification.")

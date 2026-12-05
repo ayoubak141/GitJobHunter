@@ -56,7 +56,28 @@ Telegram works instead of Discord or alongside it.
           keywords: 'python, react, devops'
 ```
 
-At least one output must be set. If both are set, each run posts to both.
+## Email (daily digest)
+
+Email sends one digest per run over SMTP with STARTTLS. The example uses Gmail, which needs an [app password](https://myaccount.google.com/apppasswords) (2-Step Verification must be on).
+
+1. Create a Google app password for your account.
+2. Add `SMTP_PASSWORD` (the app password), `SMTP_USERNAME` (your Gmail address) and `EMAIL_TO` as repository secrets and pass them in:
+
+```yaml
+      - uses: ayoubak141/GitJobHunter@v1
+        with:
+          smtp-host: smtp.gmail.com
+          smtp-port: '587'
+          smtp-username: ${{ secrets.SMTP_USERNAME }}
+          smtp-password: ${{ secrets.SMTP_PASSWORD }}
+          email-from: ${{ secrets.SMTP_USERNAME }}
+          email-to: ${{ secrets.EMAIL_TO }}
+          keywords: 'python, react, devops'
+```
+
+`smtp-host`, `email-to` and `email-from` must all be set together. Email can be used alone or with Discord and Telegram.
+
+At least one output must be set. If several are set, each run posts to all of them, and jobs are only marked as seen when every one succeeds.
 
 ## Inputs
 
@@ -65,6 +86,12 @@ At least one output must be set. If both are set, each run posts to both.
 | `discord-webhook` | | Discord webhook URL. Pass it in from a secret. |
 | `telegram-bot-token` | | Telegram bot token. Needs `telegram-chat-id`. |
 | `telegram-chat-id` | | Telegram chat that receives the jobs. |
+| `smtp-host` | | SMTP server for email output, e.g. `smtp.gmail.com`. Uses STARTTLS. |
+| `smtp-port` | `587` | SMTP server port. |
+| `smtp-username` | | SMTP login. Leave empty for servers that need no login. |
+| `smtp-password` | | SMTP password or app password. Pass it in from a secret. |
+| `email-to` | | Recipient address for the digest. |
+| `email-from` | | Sender address for the digest. |
 | `keywords` | all jobs | Comma-separated. The title must contain at least one. Whole words, case-insensitive: `go` matches "Go Developer" but not "Google". |
 | `exclude-keywords` | | Comma-separated. Titles containing any of these are dropped, even if they match a keyword. |
 | `max-jobs` | `25` | Most jobs posted per run. |
