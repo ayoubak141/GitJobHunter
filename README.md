@@ -117,6 +117,10 @@ Feeds that fail 5 runs in a row are paused automatically (tracked in `state-dir/
 4. Posts the new jobs to Discord in batches of 10.
 5. Commits the updated state back to your repo. If the Discord delivery fails, the state isn't saved, so those jobs are retried on the next run.
 
+## Privacy
+
+GitJobHunter collects no data. It runs entirely inside your own repository's GitHub Actions. Your webhook URL stays in your repository secrets, and the only network requests are to the public RSS feeds and to the webhook you configure. There is no server, analytics or tracking. Seen-job state is stored in your repo under `state-dir`.
+
 ## Contributing
 
 New feeds, new outputs (Slack, Telegram, email) and fixes are very welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/ayoubak141/GitJobHunter/labels/good%20first%20issue).
