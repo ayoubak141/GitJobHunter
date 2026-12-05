@@ -175,7 +175,7 @@ def health_check() -> List[str]:
     if bool(Config.TELEGRAM_BOT_TOKEN) != bool(Config.TELEGRAM_CHAT_ID):
         issues.append("Both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be configured")
     elif not has_discord and not has_telegram:
-        issues.append("DISCORD_WEBHOOK_URL not configured")
+        issues.append("No output configured. Set DISCORD_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.")
 
     if not os.path.exists(Config.CONFIG_FILE):
         issues.append(f"Config file {Config.CONFIG_FILE} not found")
