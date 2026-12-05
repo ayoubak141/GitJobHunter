@@ -658,7 +658,9 @@ def _format_telegram_job(index: int, job: Dict[str, Any]) -> str:
         entry = f"{index}. <b>{title}</b>\n   Source: {source}"
 
     if job.get("published"):
-        published_date = html.escape(str(job["published"])[:10])
+        raw_published = str(job["published"]).strip()
+        iso_ts = validate_timestamp(raw_published)
+        published_date = html.escape(iso_ts[:10] if iso_ts else raw_published[:16])
         entry += f" | Posted: {published_date}"
 
     if len(entry) > TELEGRAM_MAX_MESSAGE_LENGTH - 128:
