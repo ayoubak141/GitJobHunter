@@ -9,7 +9,16 @@ branding:
 inputs:
   discord-webhook:
     description: 'Discord webhook URL. Store it as a repository secret and pass it in.'
-    required: true
+    required: false
+    default: ''
+  telegram-bot-token:
+    description: 'Telegram bot token from @BotFather. Store it as a repository secret and pass it in.'
+    required: false
+    default: ''
+  telegram-chat-id:
+    description: 'Telegram chat ID to send new job listings to.'
+    required: false
+    default: ''
   keywords:
     description: 'Comma-separated keywords. A job title must match at least one (whole-word, case-insensitive). Empty = all jobs.'
     required: false
@@ -64,14 +73,28 @@ runs:
       shell: bash
       env:
         DISCORD_WEBHOOK_URL: ${{ inputs.discord-webhook }}
+        TELEGRAM_BOT_TOKEN: ${{ inputs.telegram-bot-token }}
+        TELEGRAM_CHAT_ID: ${{ inputs.telegram-chat-id }}
         KEYWORDS: ${{ inputs.keywords }}
         EXCLUDE_KEYWORDS: ${{ inputs.exclude-keywords }}
         MAX_JOBS_PER_RUN: ${{ inputs.max-jobs }}
         FEEDS_FILE_INPUT: ${{ inputs.feeds-file }}
         STATE_DIR: ${{ inputs.state-dir }}
       run: |
-        if [ -z "$DISCORD_WEBHOOK_URL" ]; then
-          echo "::error::discord-webhook is empty. Add a DISCORD_WEBHOOK_URL repository secret and pass it in."
+        has_discord=false
+        has_telegram=false
+        if [ -n "$DISCORD_WEBHOOK_URL" ]; then
+          has_discord=true
+        fi
+        if [ -n "$TELEGRAM_BOT_TOKEN" ] || [ -n "$TELEGRAM_CHAT_ID" ]; then
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::Both telegram-bot-token and telegram-chat-id must be set to use Telegram output."
+            exit 1
+          fi
+          has_telegram=true
+        fi
+        if [ "$has_discord" = false ] && [ "$has_telegram" = false ]; then
+          echo "::error::No output configured. Set discord-webhook or both telegram-bot-token and telegram-chat-id."
           exit 1
         fi
         if [ -n "$FEEDS_FILE_INPUT" ]; then

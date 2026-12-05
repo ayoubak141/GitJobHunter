@@ -15,6 +15,7 @@ from job_finder import (
     Config, load_config, load_seen_jobs, save_seen_jobs,
     sanitize_text, health_check, cleanup_old_jobs,
     fetch_feed_async, send_discord_notification,
+    send_telegram_notification, send_notifications,
     parse_keywords, matches_keywords, write_action_outputs
 )
 
@@ -373,6 +374,117 @@ class TestDeliveryResult:
     def test_returns_false_without_webhook(self):
         with patch.object(Config, "DISCORD_WEBHOOK_URL", None):
             assert send_discord_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+
+class TestTelegramNotification:
+    """Test Telegram notification functionality"""
+
+    @patch("job_finder.requests.post")
+    def test_send_telegram_notification_success(self, mock_post):
+        mock_post.return_value.raise_for_status.return_value = None
+        jobs = [
+            {
+                "title": "Python Developer",
+                "link": "https://example.com/job1",
+                "source_name": "Test Source",
+                "published": "2026-12-05",
+            }
+        ]
+        with patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TEST_TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "987654321"):
+            assert send_telegram_notification(jobs) is True
+
+        assert mock_post.call_count == 1
+        called_url = mock_post.call_args[0][0]
+        payload = mock_post.call_args[1]["json"]
+        assert called_url == "https://api.telegram.org/bot123:TEST_TOKEN/sendMessage"
+        assert payload["chat_id"] == "987654321"
+        assert payload["parse_mode"] == "HTML"
+        assert "Python Developer" in payload["text"]
+
+    @patch("job_finder.requests.post")
+    def test_send_telegram_escapes_html_titles(self, mock_post):
+        mock_post.return_value.raise_for_status.return_value = None
+        jobs = [
+            {
+                "title": "C++ <Senior> & Lead",
+                "link": "https://example.com/job?a=1&b=2",
+                "source_name": "R&D <Jobs>",
+            }
+        ]
+        with patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TEST_TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "987654321"):
+            assert send_telegram_notification(jobs) is True
+
+        text = mock_post.call_args[1]["json"]["text"]
+        assert "C++ &lt;Senior&gt; &amp; Lead" in text
+        assert "R&amp;D &lt;Jobs&gt;" in text
+        assert "https://example.com/job?a=1&amp;b=2" in text
+
+    @patch("job_finder.time.sleep")
+    @patch("job_finder.requests.post")
+    def test_send_telegram_splits_long_messages(self, mock_post, mock_sleep):
+        mock_post.return_value.raise_for_status.return_value = None
+        jobs = [
+            {
+                "title": f"Senior Distributed Systems Engineer Role #{i} " + ("X" * 120),
+                "link": f"https://example.com/jobs/{i}",
+                "source_name": "RemoteBoard",
+            }
+            for i in range(40)
+        ]
+        with patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TEST_TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "987654321"), \
+                patch.object(Config, "MAX_JOBS_PER_RUN", 50):
+            assert send_telegram_notification(jobs) is True
+
+        assert mock_post.call_count > 1
+        for call in mock_post.call_args_list:
+            assert len(call[1]["json"]["text"]) <= 4096
+
+    @patch("job_finder.requests.post")
+    def test_send_telegram_returns_false_on_http_error(self, mock_post):
+        import requests as _requests
+        mock_post.side_effect = _requests.exceptions.ConnectionError("down")
+        with patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TEST_TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "987654321"):
+            assert send_telegram_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+
+    @patch("job_finder.requests.post")
+    def test_send_telegram_returns_false_when_unconfigured(self, mock_post):
+        with patch.object(Config, "TELEGRAM_BOT_TOKEN", None), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", None):
+            assert send_telegram_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+        assert not mock_post.called
+
+
+class TestMultiOutputDelivery:
+    """Seen jobs are only saved when every configured output succeeds"""
+
+    @patch("job_finder.send_telegram_notification", return_value=False)
+    @patch("job_finder.send_discord_notification", return_value=True)
+    def test_fails_if_one_configured_output_fails(self, mock_discord, mock_telegram):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"), \
+                patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "999"):
+            assert send_notifications([{"title": "Dev", "link": "https://x.y/1"}]) is False
+
+    @patch("job_finder.send_telegram_notification", return_value=True)
+    @patch("job_finder.send_discord_notification", return_value=True)
+    def test_succeeds_when_all_configured_outputs_succeed(self, mock_discord, mock_telegram):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"), \
+                patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "999"):
+            assert send_notifications([{"title": "Dev", "link": "https://x.y/1"}]) is True
+
+    @patch("job_finder.send_telegram_notification", return_value=True)
+    @patch("job_finder.send_discord_notification")
+    def test_telegram_only_output(self, mock_discord, mock_telegram):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", None), \
+                patch.object(Config, "TELEGRAM_BOT_TOKEN", "123:TOKEN"), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", "999"):
+            assert send_notifications([{"title": "Dev", "link": "https://x.y/1"}]) is True
+        assert not mock_discord.called
+
 
 if __name__ == "__main__":
     pytest.main([__file__])

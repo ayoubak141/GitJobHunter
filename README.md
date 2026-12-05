@@ -42,11 +42,29 @@ jobs:
 
 The first run posts up to `max-jobs` listings and remembers the rest. After that you only get jobs that are new.
 
+### Telegram setup
+
+You can send jobs to Telegram instead of (or alongside) Discord:
+
+1. Open Telegram, start a chat with `@BotFather`, run `/newbot`, and copy the bot token.
+2. Find your chat ID: send any message to your new bot, then open `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` in a browser and copy `"chat": {"id": ...}` (or message `@userinfobot` for your personal chat ID).
+3. In your repository (*Settings → Secrets and variables → Actions*), add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, then pass them to the action:
+
+```yaml
+      - uses: ayoubak141/GitJobHunter@v1
+        with:
+          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}
+          keywords: 'python, react, devops'
+```
+
 ## Inputs
 
 | Input | Required | Default | Description |
 |---|---|---|---|
-| `discord-webhook` | ✅ | none | Discord webhook URL. Pass it in from a secret. |
+| `discord-webhook` | | none | Discord webhook URL (optional if Telegram is configured). Pass it in from a secret. |
+| `telegram-bot-token` | | none | Telegram bot token from `@BotFather`. Store it as a secret. |
+| `telegram-chat-id` | | none | Telegram chat ID where jobs will be posted. |
 | `keywords` | | *(all jobs)* | Comma-separated. The job title must match at least one. Whole words, case-insensitive (`go` matches "Go Developer", not "Google"). |
 | `exclude-keywords` | | | Comma-separated. Jobs whose title matches any are dropped. Exclusions win over keywords. |
 | `max-jobs` | | `25` | Maximum jobs posted per run. |
