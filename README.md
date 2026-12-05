@@ -40,6 +40,20 @@ jobs:
 
 The first run posts up to `max-jobs` listings and remembers the rest. After that you only get new jobs.
 
+## Slack
+
+Slack works instead of Discord or alongside it. Each run posts one message listing the new jobs (title, source and link).
+
+1. In Slack, create an app at https://api.slack.com/apps, enable **Incoming Webhooks** and add one for the channel you want.
+2. Store the webhook URL as a repository secret named `SLACK_WEBHOOK_URL` and pass it in:
+
+```yaml
+      - uses: ayoubak141/GitJobHunter@v1
+        with:
+          slack-webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          keywords: 'python, react, devops'
+```
+
 ## Telegram
 
 Telegram works instead of Discord or alongside it.
@@ -63,6 +77,7 @@ At least one output must be set. If both are set, each run posts to both.
 | Input | Default | Description |
 |---|---|---|
 | `discord-webhook` | | Discord webhook URL. Pass it in from a secret. |
+| `slack-webhook` | | Slack incoming webhook URL. Pass it in from a secret. Works alongside or instead of Discord. |
 | `telegram-bot-token` | | Telegram bot token. Needs `telegram-chat-id`. |
 | `telegram-chat-id` | | Telegram chat that receives the jobs. |
 | `keywords` | all jobs | Comma-separated. The title must contain at least one. Whole words, case-insensitive: `go` matches "Go Developer" but not "Google". |
