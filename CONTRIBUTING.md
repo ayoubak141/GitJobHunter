@@ -25,10 +25,10 @@ KEYWORDS="python" SEEN_JOBS_FILE=/tmp/seen.json FEED_HEALTH_FILE=/tmp/health.jso
 3. Add it to `config.json` with `name`, `url`, `source` and `category`.
 4. Open a PR with the feed and a short note about who it's useful for.
 
-## Adding an output (Slack, Telegram, email…)
+## Adding an output (Slack, email, ...)
 
-- Add a sender function next to `send_discord_notification` in `job_finder.py` that returns `True` on success.
-- Add an optional input in `action.yml` and pass it in as an env var.
+- Add a sender function next to `send_discord_notification` and `send_telegram_notification` in `job_finder.py` that returns `True` on success.
+- Add optional inputs in `action.yml`, pass them in as env vars, and register the output in `send_notifications()`.
 - Add tests in `tests/test_job_finder.py`, mocking the HTTP call.
 
 ## Pull requests
