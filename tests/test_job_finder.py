@@ -419,7 +419,7 @@ class TestTelegramNotification:
         text = mock_post.call_args[1]["json"]["text"]
         assert "C++ &lt;Senior&gt; &amp; Lead" in text
         assert "R&amp;D &lt;Jobs&gt;" in text
-        assert "https://example.com/job?a=1&b=2" in text
+        assert "https://example.com/job?a=1&amp;b=2" in text
 
     @patch("job_finder.time.sleep")
     @patch("job_finder.requests.post")
