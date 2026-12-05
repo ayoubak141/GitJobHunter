@@ -17,6 +17,8 @@ import jsonschema
 # --- Configuration Class ---
 class Config:
     DISCORD_WEBHOOK_URL: Optional[str] = os.getenv("DISCORD_WEBHOOK_URL")
+    TELEGRAM_BOT_TOKEN: Optional[str] = os.getenv("TELEGRAM_BOT_TOKEN")
+    TELEGRAM_CHAT_ID: Optional[str] = os.getenv("TELEGRAM_CHAT_ID")
     CONFIG_FILE: str = os.getenv("CONFIG_FILE", "config.json")
     SEEN_JOBS_FILE: str = os.getenv("SEEN_JOBS_FILE", "seen_jobs.json")
     FEED_HEALTH_FILE: str = os.getenv("FEED_HEALTH_FILE", "feed_health.json")
@@ -167,8 +169,13 @@ def health_check() -> List[str]:
     """Verify system health before running"""
     issues = []
 
-    if not Config.DISCORD_WEBHOOK_URL:
-        issues.append("DISCORD_WEBHOOK_URL not configured")
+    has_discord = bool(Config.DISCORD_WEBHOOK_URL)
+    has_telegram = bool(Config.TELEGRAM_BOT_TOKEN and Config.TELEGRAM_CHAT_ID)
+
+    if bool(Config.TELEGRAM_BOT_TOKEN) != bool(Config.TELEGRAM_CHAT_ID):
+        issues.append("Both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be configured")
+    elif not has_discord and not has_telegram:
+        issues.append("No output configured. Set DISCORD_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.")
 
     if not os.path.exists(Config.CONFIG_FILE):
         issues.append(f"Config file {Config.CONFIG_FILE} not found")
@@ -630,6 +637,123 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
     return all_sent
 
 
+TELEGRAM_MAX_MESSAGE_LENGTH = 4096
+
+
+def _format_telegram_job(index: int, job: Dict[str, Any]) -> str:
+    """Format a single job entry as safe Telegram HTML."""
+    raw_title = re.sub(r"\s+", " ", str(job.get("title") or "Untitled Job")).strip()
+    if len(raw_title) > 200:
+        raw_title = raw_title[:197] + "..."
+    title = html.escape(raw_title)
+
+    raw_source = re.sub(r"\s+", " ", str(job.get("source_name") or "Unknown")).strip()
+    source = html.escape(raw_source[:100])
+
+    job_link = str(job.get("link") or "")
+    if job_link.startswith(("http://", "https://")):
+        safe_link = html.escape(job_link, quote=True)
+        entry = f'{index}. <a href="{safe_link}">{title}</a>\n   Source: {source}'
+    else:
+        entry = f"{index}. <b>{title}</b>\n   Source: {source}"
+
+    if job.get("published"):
+        raw_published = str(job["published"]).strip()
+        iso_ts = validate_timestamp(raw_published)
+        published_date = html.escape(iso_ts[:10] if iso_ts else raw_published[:16])
+        entry += f" | Posted: {published_date}"
+
+    if len(entry) > TELEGRAM_MAX_MESSAGE_LENGTH - 128:
+        entry = f"{index}. <b>{title}</b>\n   Source: {source}"
+
+    return entry
+
+
+def send_telegram_notification(new_jobs: List[Dict[str, Any]]) -> bool:
+    """Sends job notifications to a Telegram chat using the Bot API.
+
+    Splits long job lists into multiple messages to stay under Telegram's
+    4096-character limit. Returns True when every chunk was delivered.
+    """
+    if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_CHAT_ID:
+        logger.warning("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set. Skipping Telegram notification.")
+        return False
+
+    if not new_jobs:
+        return True
+
+    if len(new_jobs) > Config.MAX_JOBS_PER_RUN:
+        logger.info(
+            f"Found {len(new_jobs)} jobs, limiting to {Config.MAX_JOBS_PER_RUN} to prevent spam."
+        )
+        new_jobs = new_jobs[: Config.MAX_JOBS_PER_RUN]
+
+    header = f"<b>{len(new_jobs)} New Job{'s' if len(new_jobs) != 1 else ''} Found!</b>\n\n"
+    entries = [_format_telegram_job(i, job) for i, job in enumerate(new_jobs, 1)]
+
+    chunks: List[str] = []
+    current = header
+    for entry in entries:
+        separator = "\n\n" if current != header else ""
+        candidate = f"{current}{separator}{entry}"
+        if len(candidate) <= TELEGRAM_MAX_MESSAGE_LENGTH:
+            current = candidate
+        else:
+            if current.strip():
+                chunks.append(current)
+            current = entry
+    if current.strip():
+        chunks.append(current)
+
+    url = f"https://api.telegram.org/bot{Config.TELEGRAM_BOT_TOKEN}/sendMessage"
+    all_sent = True
+
+    for idx, chunk in enumerate(chunks, 1):
+        payload = {
+            "chat_id": Config.TELEGRAM_CHAT_ID,
+            "text": chunk,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        try:
+            response = requests.post(
+                url,
+                json=payload,
+                timeout=Config.REQUEST_TIMEOUT,
+                headers={"Content-Type": "application/json"},
+            )
+            response.raise_for_status()
+            logger.info(f"Successfully sent Telegram message {idx}/{len(chunks)}.")
+            if idx < len(chunks):
+                time.sleep(1)
+        except requests.exceptions.RequestException as e:
+            all_sent = False
+            logger.error(f"Error sending Telegram notification ({idx}/{len(chunks)}): {e}")
+        except Exception as e:
+            all_sent = False
+            logger.error(f"Unexpected error sending Telegram notification: {e}")
+
+    return all_sent
+
+
+def send_notifications(new_jobs: List[Dict[str, Any]]) -> bool:
+    """Send notifications to every configured output.
+
+    Returns True only if at least one output is configured and all succeeded.
+    """
+    results: List[bool] = []
+    if Config.DISCORD_WEBHOOK_URL:
+        results.append(send_discord_notification(new_jobs))
+    if Config.TELEGRAM_BOT_TOKEN and Config.TELEGRAM_CHAT_ID:
+        results.append(send_telegram_notification(new_jobs))
+
+    if not results:
+        logger.warning("No notification outputs configured. Skipping notification.")
+        return False
+
+    return all(results)
+
+
 async def main() -> None:
     """Main function to find and report new jobs with async processing."""
     # Health check
@@ -637,8 +761,8 @@ async def main() -> None:
     if health_issues:
         for issue in health_issues:
             logger.error(issue)
-        if not Config.DISCORD_WEBHOOK_URL:
-            logger.info("Continuing without Discord notifications...")
+        if not Config.DISCORD_WEBHOOK_URL and not (Config.TELEGRAM_BOT_TOKEN and Config.TELEGRAM_CHAT_ID):
+            logger.info("Continuing without notifications...")
         if not os.path.exists(Config.CONFIG_FILE):
             return
 
@@ -723,7 +847,7 @@ async def main() -> None:
         logger.info(
             f"Found a total of {len(new_jobs)} new jobs. Sending notification..."
         )
-        delivered = send_discord_notification(new_jobs)
+        delivered = send_notifications(new_jobs)
     else:
         logger.info("No new jobs found.")
 
@@ -731,8 +855,8 @@ async def main() -> None:
         # Persist seen jobs (filtered-out jobs are remembered too)
         save_seen_jobs(seen_jobs)
     else:
-        # Don't mark jobs as seen if Discord never got them; retry next run
-        logger.error("Discord delivery failed; seen jobs NOT saved so they will be retried next run.")
+        # Don't mark jobs as seen if any output failed; retry next run
+        logger.error("Notification delivery failed; seen jobs NOT saved so they will be retried next run.")
         sent_jobs = []
     write_action_outputs(sent_jobs)
 
