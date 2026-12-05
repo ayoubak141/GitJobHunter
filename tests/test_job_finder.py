@@ -88,7 +88,7 @@ class TestHealthCheck:
         Config.DISCORD_WEBHOOK_URL = None
         
         issues = health_check()
-        assert "DISCORD_WEBHOOK_URL not configured" in issues
+       assert "No output configured. Set DISCORD_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID." in issues
     
     @patch.dict(os.environ, {'DISCORD_WEBHOOK_URL': 'https://discord.com/webhook'})
     @patch('os.path.exists')
