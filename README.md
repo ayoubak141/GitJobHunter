@@ -119,7 +119,7 @@ Feeds that fail 5 runs in a row are paused automatically (tracked in `state-dir/
 
 ## Privacy
 
-GitJobHunter collects no data. It runs entirely inside your own repository's GitHub Actions. Your webhook URL stays in your repository secrets, and the only network requests are to the public RSS feeds and to the webhook you configure. There is no server, analytics or tracking. Seen-job state is stored in your repo under `state-dir`.
+GitJobHunter collects no data. It runs entirely inside your own repository's GitHub Actions. Your webhook URL stays in your repository secrets, and apart from installing its Python dependencies, the only network requests are to the public RSS feeds and to the webhook you configure. There is no server, analytics or tracking. Seen-job state is stored in your repo under `state-dir`.
 
 ## Contributing
 
