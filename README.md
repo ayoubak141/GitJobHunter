@@ -1,21 +1,19 @@
-# 💼 GitJobHunter
+# GitJobHunter
 
-**Fresh jobs in your Discord every morning.** GitJobHunter is a GitHub Action that checks public job RSS feeds, filters them by your keywords and posts new listings to a Discord channel.
+A GitHub Action that reads public job RSS feeds, keeps the listings that match your keywords and posts the new ones to Discord or Telegram.
 
-- 🆓 Runs free on GitHub Actions, with no server and no account
-- 📡 **Public RSS feeds only, with no scraping**
-- 🎯 Keyword include/exclude filters
-- 🔁 Remembers what it already sent, so you never get duplicates
-- 🧩 Outputs the new jobs as JSON for use in your own workflow steps
+- Runs on GitHub Actions in your own repo. No server, no account.
+- Public RSS feeds only. No scraping.
+- Include and exclude keyword filters.
+- Remembers what it already sent, so you don't get duplicates.
+- Outputs the new jobs as JSON for later steps in your workflow.
 
-**👉 [Generate your workflow in 30 seconds](https://ayoubak141.github.io/GitJobHunter/)**
-
----
+Generate a workflow file: https://ayoubak141.github.io/GitJobHunter/
 
 ## Quick start
 
-1. In Discord: *Server Settings → Integrations → Webhooks → New Webhook*, copy the URL.
-2. In any repo you own (a new private one is fine): *Settings → Secrets and variables → Actions*, add a secret named `DISCORD_WEBHOOK_URL`.
+1. In Discord, go to Server Settings > Integrations > Webhooks > New Webhook and copy the URL.
+2. In any repo you own (a new private one is fine), go to Settings > Secrets and variables > Actions and add a secret named `DISCORD_WEBHOOK_URL`.
 3. Add `.github/workflows/gitjobhunter.yml`:
 
 ```yaml
@@ -38,17 +36,17 @@ jobs:
           exclude-keywords: 'senior, sr'
 ```
 
-4. Open the **Actions** tab, then *GitJobHunter → Run workflow*.
+4. Open the Actions tab and run the GitJobHunter workflow once by hand.
 
-The first run posts up to `max-jobs` listings and remembers the rest. After that you only get jobs that are new.
+The first run posts up to `max-jobs` listings and remembers the rest. After that you only get new jobs.
 
-### Telegram setup
+## Telegram
 
-You can send jobs to Telegram instead of (or alongside) Discord:
+Telegram works instead of Discord or alongside it.
 
-1. Open Telegram, start a chat with `@BotFather`, run `/newbot`, and copy the bot token.
-2. Find your chat ID: send any message to your new bot, then open `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` in a browser and copy `"chat": {"id": ...}` (or message `@userinfobot` for your personal chat ID).
-3. In your repository (*Settings → Secrets and variables → Actions*), add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, then pass them to the action:
+1. In Telegram, message `@BotFather`, run `/newbot` and copy the bot token.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy the `chat.id` value.
+3. Add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as repository secrets and pass them in:
 
 ```yaml
       - uses: ayoubak141/GitJobHunter@v1
@@ -58,29 +56,31 @@ You can send jobs to Telegram instead of (or alongside) Discord:
           keywords: 'python, react, devops'
 ```
 
+At least one output must be set. If both are set, each run posts to both.
+
 ## Inputs
 
-| Input | Required | Default | Description |
-|---|---|---|---|
-| `discord-webhook` | | none | Discord webhook URL (optional if Telegram is configured). Pass it in from a secret. |
-| `telegram-bot-token` | | none | Telegram bot token from `@BotFather`. Store it as a secret. |
-| `telegram-chat-id` | | none | Telegram chat ID where jobs will be posted. |
-| `keywords` | | *(all jobs)* | Comma-separated. The job title must match at least one. Whole words, case-insensitive (`go` matches "Go Developer", not "Google"). |
-| `exclude-keywords` | | | Comma-separated. Jobs whose title matches any are dropped. Exclusions win over keywords. |
-| `max-jobs` | | `25` | Maximum jobs posted per run. |
-| `feeds-file` | | *(built-in list)* | Path in your repo to a custom feeds JSON file (see below). |
-| `state-dir` | | `.gitjobhunter` | Where seen jobs and feed health are stored in your repo. |
-| `commit-state` | | `true` | Commit `state-dir` back to your repo. Turn it off only if you persist state another way. |
-| `python-version` | | `3.11` | Python used to run the action. |
+| Input | Default | Description |
+|---|---|---|
+| `discord-webhook` | | Discord webhook URL. Pass it in from a secret. |
+| `telegram-bot-token` | | Telegram bot token. Needs `telegram-chat-id`. |
+| `telegram-chat-id` | | Telegram chat that receives the jobs. |
+| `keywords` | all jobs | Comma-separated. The title must contain at least one. Whole words, case-insensitive: `go` matches "Go Developer" but not "Google". |
+| `exclude-keywords` | | Comma-separated. Titles containing any of these are dropped, even if they match a keyword. |
+| `max-jobs` | `25` | Most jobs posted per run. |
+| `feeds-file` | built-in list | Path in your repo to a custom feeds JSON file. |
+| `state-dir` | `.gitjobhunter` | Where seen jobs and feed health are stored in your repo. |
+| `commit-state` | `true` | Commit `state-dir` back to your repo. Turn off only if you keep state another way. |
+| `python-version` | `3.11` | Python version used to run the action. |
 
 ## Outputs
 
 | Output | Description |
 |---|---|
-| `new-jobs-count` | Number of jobs posted in this run |
-| `jobs-json` | Path to a JSON file with those jobs (`title`, `link`, `source_name`, `published`) |
+| `new-jobs-count` | Number of jobs posted in this run. |
+| `jobs-json` | Path to a JSON file with those jobs (`title`, `link`, `source_name`, `published`). |
 
-Example: do something extra when jobs were found:
+Example, running an extra step when jobs were found:
 
 ```yaml
       - uses: ayoubak141/GitJobHunter@v1
@@ -91,13 +91,11 @@ Example: do something extra when jobs were found:
         run: jq -r '.[].title' "${{ steps.hunt.outputs.jobs-json }}"
 ```
 
-## Built-in feeds
+## Feeds
 
-We Work Remotely (All, Programming, DevOps & SysAdmin, Design), Hacker News Jobs, Hacker News "Who is hiring", Jobicy, Himalayas and Python.org Jobs. See [`config.json`](config.json).
+Built in: We Work Remotely (All, Programming, DevOps and SysAdmin, Design), Hacker News Jobs, Hacker News "Who is hiring", Jobicy, Himalayas and Python.org Jobs. The list is in [config.json](config.json).
 
-### Custom feeds
-
-Create a JSON file in your repo and pass it as `feeds-file`. The [generator](https://ayoubak141.github.io/GitJobHunter/) can build it for you.
+To use your own list, create a JSON file in your repo and pass its path as `feeds-file`. The generator can build this file for you.
 
 ```json
 {
@@ -107,23 +105,23 @@ Create a JSON file in your repo and pass it as `feeds-file`. The [generator](htt
 }
 ```
 
-Feeds that fail 5 runs in a row are paused automatically (tracked in `state-dir/feed_health.json`). A single successful fetch turns them back on.
+A feed that fails 5 runs in a row is paused, and one successful fetch turns it back on. This is tracked in `state-dir/feed_health.json`.
 
 ## How it works
 
-1. Fetches every feed at the same time, with retries and backoff.
-2. Skips links it has already seen (stored in `state-dir/seen_jobs.json`, pruned after 30 days).
+1. Fetches all feeds in parallel, with retries.
+2. Skips links it has already seen. These are stored in `state-dir/seen_jobs.json` and pruned after 30 days.
 3. Applies your keyword filters.
-4. Posts the new jobs to Discord in batches of 10.
-5. Commits the updated state back to your repo. If the Discord delivery fails, the state isn't saved, so those jobs are retried on the next run.
+4. Posts the new jobs to each configured output.
+5. Commits the updated state to your repo. If any output fails, the state is not saved and those jobs are retried on the next run.
 
 ## Privacy
 
-GitJobHunter collects no data. It runs entirely inside your own repository's GitHub Actions. Your webhook URL stays in your repository secrets, and apart from installing its Python dependencies, the only network requests are to the public RSS feeds and to the webhook you configure. There is no server, analytics or tracking. Seen-job state is stored in your repo under `state-dir`.
+GitJobHunter collects no data. It runs inside your own repository's GitHub Actions, and your webhook and tokens stay in your repository secrets. Apart from installing its Python dependencies, it only makes requests to the public RSS feeds and to the outputs you configure. There is no server, analytics or tracking.
 
 ## Contributing
 
-New feeds, new outputs (Slack, Telegram, email) and fixes are very welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/ayoubak141/GitJobHunter/labels/good%20first%20issue).
+New feeds, new outputs (Slack, email) and fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/ayoubak141/GitJobHunter/labels/good%20first%20issue).
 
 ## License
 
