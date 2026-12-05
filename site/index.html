@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GitJobHunter: Workflow Generator</title>
-  <meta name="description" content="Generate a GitHub Actions workflow that posts new jobs from public RSS feeds to your Discord, filtered by your keywords." />
+  <meta name="description" content="Generate a GitHub Actions workflow that posts new jobs from public RSS feeds to Discord or Telegram, filtered by your keywords." />
   <link rel="stylesheet" href="style.css" />
   <script>
     (function () {
@@ -29,10 +29,10 @@
 
   <main class="container">
     <section class="intro">
-      <h1>Job listings from RSS feeds, posted to Discord</h1>
+      <h1>Job listings from RSS feeds, posted to Discord or Telegram</h1>
       <p class="lead">
         GitJobHunter is a GitHub Action. On a schedule, it reads public job feeds, keeps the titles
-        that match your keywords and posts them to a Discord webhook. It runs in your own repo on
+        that match your keywords and posts them to Discord or Telegram. It runs in your own repo on
         GitHub's free Actions minutes.
       </p>
     </section>
@@ -40,6 +40,18 @@
     <div class="layout">
       <!-- Options -->
       <form class="panel" id="options" autocomplete="off" onsubmit="return false">
+        <section class="group">
+          <h2>Send to</h2>
+          <label class="field">
+            <span class="label">Output</span>
+            <select id="output">
+              <option value="discord" selected>Discord</option>
+              <option value="telegram">Telegram</option>
+              <option value="both">Discord and Telegram</option>
+            </select>
+          </label>
+        </section>
+
         <section class="group">
           <h2>Filter</h2>
           <label class="field">
@@ -135,12 +147,18 @@
         <section class="panel">
           <h2>Setup</h2>
           <ol class="steps">
-            <li>
+            <li data-output="discord">
               <strong>Create a Discord webhook.</strong>
-              Server Settings → Integrations → Webhooks → New Webhook. Copy its URL.
+              Server Settings &gt; Integrations &gt; Webhooks &gt; New Webhook. Copy its URL.
+            </li>
+            <li data-output="telegram">
+              <strong>Create a Telegram bot.</strong>
+              Message <code>@BotFather</code>, run <code>/newbot</code> and copy the token.
+              Send your bot a message, then open <code>https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code> and copy the <code>chat.id</code>.
             </li>
             <li>
-              <strong>Add it as a secret</strong> named <code>DISCORD_WEBHOOK_URL</code>.
+              <strong>Add repository secrets:</strong>
+              <span data-output="discord"><code>DISCORD_WEBHOOK_URL</code></span><span data-output="both-sep">, </span><span data-output="telegram"><code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code></span>.
               <a id="secret-link" href="https://docs.github.com/actions/security-guides/using-secrets-in-github-actions" target="_blank" rel="noopener">How to add a secret</a>
             </li>
             <li>
