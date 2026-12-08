@@ -28,6 +28,7 @@ class Config:
     SMTP_PASSWORD: Optional[str] = os.getenv("SMTP_PASSWORD")
     EMAIL_TO: Optional[str] = os.getenv("EMAIL_TO")
     EMAIL_FROM: Optional[str] = os.getenv("EMAIL_FROM")
+    SLACK_WEBHOOK_URL: Optional[str] = os.getenv("SLACK_WEBHOOK_URL")
     CONFIG_FILE: str = os.getenv("CONFIG_FILE", "config.json")
     SEEN_JOBS_FILE: str = os.getenv("SEEN_JOBS_FILE", "seen_jobs.json")
     FEED_HEALTH_FILE: str = os.getenv("FEED_HEALTH_FILE", "feed_health.json")
@@ -180,11 +181,12 @@ def health_check() -> List[str]:
 
     has_discord = bool(Config.DISCORD_WEBHOOK_URL)
     has_telegram = bool(Config.TELEGRAM_BOT_TOKEN and Config.TELEGRAM_CHAT_ID)
+    has_slack = bool(Config.SLACK_WEBHOOK_URL)
 
     if bool(Config.TELEGRAM_BOT_TOKEN) != bool(Config.TELEGRAM_CHAT_ID):
         issues.append("Both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be configured")
-    elif not has_discord and not has_telegram:
-        issues.append("No output configured. Set DISCORD_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.")
+    elif not has_discord and not has_telegram and not has_slack:
+        issues.append("No output configured. Set DISCORD_WEBHOOK_URL, SLACK_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.")
 
     if not os.path.exists(Config.CONFIG_FILE):
         issues.append(f"Config file {Config.CONFIG_FILE} not found")
@@ -796,6 +798,49 @@ def send_email_notification(new_jobs: List[Dict[str, Any]]) -> bool:
     except (smtplib.SMTPException, OSError) as e:
         logger.error(f"Error sending email notification: {e}")
         return False
+def _slack_escape(text: str) -> str:
+    """Escape the characters Slack mrkdwn treats as control characters."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def send_slack_notification(new_jobs: List[Dict[str, Any]]) -> bool:
+    """Sends one Slack message listing the new jobs (title, source, link).
+
+    Uses a Slack incoming webhook. Returns True when the message was delivered
+    (or there was nothing to send), False when the webhook is missing or the
+    request failed.
+    """
+    if not Config.SLACK_WEBHOOK_URL:
+        logger.warning("SLACK_WEBHOOK_URL not set. Skipping Slack notification.")
+        return False
+
+    if not new_jobs:
+        return True
+    
+    jobs = new_jobs[: Config.MAX_JOBS_PER_RUN]
+    lines = [f"*{len(jobs)} new job{'s' if len(jobs) != 1 else ''} found*"]
+    for job in jobs:
+        title = _slack_escape(re.sub(r"\s+", " ", str(job.get("title") or "Untitled Job")).strip())
+        source = _slack_escape(str(job.get("source") or "Unknown source"))
+        link = _slack_escape(str(job.get("link") or ""))
+        lines.append(f"• <{link}|{title}> — {source}" if link else f"• {title} — {source}")
+
+    try:
+        response = requests.post(
+            Config.SLACK_WEBHOOK_URL,
+            json={"text": "\n".join(lines)},
+            timeout=Config.REQUEST_TIMEOUT,
+            headers={"Content-Type": "application/json"},
+        )
+        response.raise_for_status()
+        logger.info(f"Successfully sent {len(jobs)} jobs to Slack.")
+        return True
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error sending Slack notification: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Unexpected error sending Slack notification: {e}")
+        return False
 
 
 def send_notifications(new_jobs: List[Dict[str, Any]]) -> bool:
@@ -810,6 +855,8 @@ def send_notifications(new_jobs: List[Dict[str, Any]]) -> bool:
         results.append(send_telegram_notification(new_jobs))
     if Config.SMTP_HOST and Config.EMAIL_TO and Config.EMAIL_FROM:
         results.append(send_email_notification(new_jobs))
+    if Config.SLACK_WEBHOOK_URL:
+        results.append(send_slack_notification(new_jobs))
 
     if not results:
         logger.warning("No notification outputs configured. Skipping notification.")

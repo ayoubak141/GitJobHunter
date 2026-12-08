@@ -17,7 +17,7 @@ from job_finder import (
     fetch_feed_async, send_discord_notification,
     send_telegram_notification, send_notifications,
     parse_keywords, matches_keywords, write_action_outputs,
-    send_email_notification
+    send_email_notification, send_slack_notification,
 )
 
 
@@ -89,7 +89,7 @@ class TestHealthCheck:
         Config.DISCORD_WEBHOOK_URL = None
 
         issues = health_check()
-        assert "No output configured. Set DISCORD_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID." in issues
+        assert "No output configured. Set DISCORD_WEBHOOK_URL, SLACK_WEBHOOK_URL or both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID." in issues
 
     @patch.dict(os.environ, {'DISCORD_WEBHOOK_URL': 'https://discord.com/webhook'})
     @patch('os.path.exists')
@@ -585,6 +585,62 @@ class TestEmailNotification:
             for p in patches:
                 p.stop()
         assert not mock_smtp.called
+class TestSlackNotification:
+    """Slack incoming webhook output"""
+
+    @patch("job_finder.requests.post")
+    def test_posts_one_message_with_title_source_and_link(self, mock_post):
+        mock_post.return_value.raise_for_status.return_value = None
+        jobs = [
+            {"title": "Dev <Senior>", "source": "Remote & Co", "link": "https://x.y/1"},
+            {"title": "Ops", "source": "Other", "link": "https://x.y/2"},
+        ]
+        with patch.object(Config, "SLACK_WEBHOOK_URL", "https://hooks.slack.test/abc"):
+            assert send_slack_notification(jobs) is True
+        assert mock_post.call_count == 1
+        args, kwargs = mock_post.call_args
+        assert args[0] == "https://hooks.slack.test/abc"
+        text = kwargs["json"]["text"]
+        assert "<https://x.y/1|Dev &lt;Senior&gt;> — Remote &amp; Co" in text
+        assert "<https://x.y/2|Ops> — Other" in text
+
+    @patch("job_finder.requests.post")
+    def test_returns_false_on_http_error(self, mock_post):
+        import requests as _requests
+        mock_post.side_effect = _requests.exceptions.ConnectionError("down")
+        with patch.object(Config, "SLACK_WEBHOOK_URL", "https://hooks.slack.test/abc"):
+            assert send_slack_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+
+    @patch("job_finder.requests.post")
+    def test_returns_false_when_unconfigured(self, mock_post):
+        with patch.object(Config, "SLACK_WEBHOOK_URL", None):
+            assert send_slack_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+        assert not mock_post.called
+
+    @patch("job_finder.send_slack_notification", return_value=True)
+    @patch("job_finder.send_discord_notification")
+    def test_slack_only_output_needs_no_discord(self, mock_discord, mock_slack):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", None), \
+                patch.object(Config, "TELEGRAM_BOT_TOKEN", None), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", None), \
+                patch.object(Config, "SLACK_WEBHOOK_URL", "https://hooks.slack.test/abc"):
+            assert send_notifications([{"title": "Dev", "link": "https://x.y/1"}]) is True
+        assert not mock_discord.called
+
+    @patch("job_finder.send_slack_notification", return_value=False)
+    @patch("job_finder.send_discord_notification", return_value=True)
+    def test_fails_if_slack_fails_with_discord(self, mock_discord, mock_slack):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"), \
+                patch.object(Config, "SLACK_WEBHOOK_URL", "https://hooks.slack.test/abc"):
+            assert send_notifications([{"title": "Dev", "link": "https://x.y/1"}]) is False
+
+    def test_health_check_accepts_slack_only(self):
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", None), \
+                patch.object(Config, "TELEGRAM_BOT_TOKEN", None), \
+                patch.object(Config, "TELEGRAM_CHAT_ID", None), \
+                patch.object(Config, "SLACK_WEBHOOK_URL", "https://hooks.slack.test/abc"), \
+                patch("os.path.exists", return_value=True):
+            assert not [i for i in health_check() if "No output configured" in i]
 
 
 if __name__ == "__main__":
