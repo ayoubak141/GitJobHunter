@@ -761,7 +761,7 @@ def send_slack_notification(new_jobs: List[Dict[str, Any]]) -> bool:
     lines = [f"*{len(jobs)} new job{'s' if len(jobs) != 1 else ''} found*"]
     for job in jobs:
         title = _slack_escape(re.sub(r"\s+", " ", str(job.get("title") or "Untitled Job")).strip())
-        source = _slack_escape(str(job.get("source") or "Unknown source"))
+        source = _slack_escape(str(job.get("source_name") or "Unknown source"))
         link = _slack_escape(str(job.get("link") or ""))
         lines.append(f"• <{link}|{title}> — {source}" if link else f"• {title} — {source}")
 
