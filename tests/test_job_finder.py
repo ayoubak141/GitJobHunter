@@ -369,6 +369,24 @@ class TestDiscordDate:
         assert "**Posted:** 2026-12-08" in description
 
 
+class TestDiscordPlainText:
+    """Discord messages have no emoji"""
+
+    @patch("job_finder.requests.post")
+    def test_message_has_no_emoji(self, mock_post):
+        import re as _re
+        mock_post.return_value.raise_for_status.return_value = None
+        jobs = [{"title": f"Dev {i}", "link": f"https://x.y/{i}", "source_name": "S"} for i in range(12)]
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"), \
+                patch.object(Config, "MAX_JOBS_PER_RUN", 25):
+            assert send_discord_notification(jobs) is True
+        emoji = _re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        payloads = [c[1]["json"] for c in mock_post.call_args_list]
+        assert payloads[0]["content"] == "**New jobs 1-10 of 12**"
+        assert payloads[0]["embeds"][0]["title"] == "Dev 0"
+        assert not emoji.search(json.dumps(payloads, ensure_ascii=False))
+
+
 class TestDeliveryResult:
     """send_discord_notification reports whether delivery succeeded"""
 
