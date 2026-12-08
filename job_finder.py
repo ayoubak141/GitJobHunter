@@ -527,7 +527,6 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
         try:
             # Create mobile-friendly title with job counter - sanitize the title
             title = sanitize_text(job.get("title", "Untitled Job"), max_length=200)  # Discord limit 256
-            title = f"🎯 {title}"
             
             # Ensure title doesn't exceed Discord's limit
             if len(title) > 256:
@@ -538,7 +537,10 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
             description = f"**Source:** {source_name}\n"
             
             if job.get("published"):
-                published_date = str(job['published'])[:10]  # Keep date short
+                raw_published = str(job['published']).strip()
+                iso_ts = validate_timestamp(raw_published)
+                # 2026-12-08 when the date parses, else the start of the raw string
+                published_date = iso_ts[:10] if iso_ts else raw_published[:16]
                 description += f"**Posted:** {published_date}\n"
             
             description += f"**Job #{i} of {total_jobs}**"
@@ -567,8 +569,8 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
             # Add fields for better mobile layout
             embed["fields"] = [
                 {
-                    "name": "🔗 Apply",
-                    "value": f"[Click here to apply]({job_link})",
+                    "name": "Apply",
+                    "value": f"[Open the listing]({job_link})",
                     "inline": True,
                 }
             ]
@@ -592,15 +594,9 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
 
         # Enhanced header message with summary
         if len(embeds) <= 10:
-            content = (
-                f"🚀 **{len(embeds)} New Job{'s' if len(embeds) != 1 else ''} Found!**\n"
-                "💼 Fresh opportunities are waiting for you!"
-            )
+            content = f"**{len(embeds)} new job{'s' if len(embeds) != 1 else ''}**"
         else:
-            content = (
-                f"🚀 **Jobs {chunk_start}-{chunk_end} of {len(embeds)} New Positions!**\n"
-                "💼 More opportunities discovered!"
-            )
+            content = f"**New jobs {chunk_start}-{chunk_end} of {len(embeds)}**"
 
         data = {"content": content, "embeds": chunk}
 
