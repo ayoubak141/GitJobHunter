@@ -4,7 +4,7 @@
 
   var ACTION_REF = 'ayoubak141/GitJobHunter@v1';
   var FEEDS_PATH = '.github/gitjobhunter-feeds.json';
-  var FIELDS = ['keywords', 'exclude', 'frequency', 'hour', 'max-jobs'];
+  var FIELDS = ['output', 'keywords', 'exclude', 'frequency', 'hour', 'max-jobs'];
 
   var state = {
     defaultFeeds: [],
@@ -101,6 +101,11 @@
     return Math.min(100, Math.max(1, parseInt($('max-jobs').value, 10) || 25));
   }
 
+  function outputKind() {
+    var v = $('output').value;
+    return v === 'telegram' || v === 'both' ? v : 'discord';
+  }
+
   function buildFeedsJson() {
     return JSON.stringify({ feeds: selectedDefaults().concat(state.custom) }, null, 2) + '\n';
   }
@@ -125,9 +130,14 @@
       '    steps:',
       '      - uses: actions/checkout@v4',
       '      - uses: ' + ACTION_REF,
-      '        with:',
-      '          discord-webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}'
+      '        with:'
     ];
+    var out = outputKind();
+    if (out !== 'telegram') lines.push('          discord-webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}');
+    if (out !== 'discord') {
+      lines.push('          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}');
+      lines.push('          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}');
+    }
     if (keywords) lines.push('          keywords: ' + yamlQuote(keywords));
     if (exclude) lines.push('          exclude-keywords: ' + yamlQuote(exclude));
     if (maxJobs() !== 25) lines.push('          max-jobs: ' + yamlQuote(maxJobs()));
@@ -166,6 +176,12 @@
   function render() {
     currentYaml = buildYaml();
     renderYaml($('yaml-out'), currentYaml);
+
+    var out = outputKind();
+    document.querySelectorAll('[data-output]').forEach(function (node) {
+      var kind = node.getAttribute('data-output');
+      node.hidden = kind === 'both-sep' ? out !== 'both' : (out !== 'both' && out !== kind);
+    });
 
     $('hour-field').hidden = $('frequency').value === '6h';
     $('schedule-help').textContent = describeSchedule();
@@ -285,7 +301,10 @@
   function loadFromUrl() {
     var p = new URLSearchParams(location.hash.slice(1));
     FIELDS.forEach(function (id) {
-      if (p.has(id)) $(id).value = p.get(id);
+      if (!p.has(id)) return;
+      var input = $(id), value = p.get(id);
+      if (input.tagName === 'SELECT' && !Array.prototype.some.call(input.options, function (o) { return o.value === value; })) return;
+      input.value = value;
     });
     try {
       JSON.parse(p.get('off') || '[]').forEach(function (u) { state.off[u] = true; });
