@@ -15,8 +15,9 @@ from job_finder import (
     Config, load_config, load_seen_jobs, save_seen_jobs,
     sanitize_text, health_check, cleanup_old_jobs,
     fetch_feed_async, send_discord_notification,
-    send_telegram_notification, send_slack_notification, send_notifications,
-    parse_keywords, matches_keywords, write_action_outputs
+    send_telegram_notification, send_notifications,
+    parse_keywords, matches_keywords, write_action_outputs,
+    send_email_notification, send_slack_notification,
 )
 
 
@@ -487,6 +488,103 @@ class TestMultiOutputDelivery:
         assert not mock_discord.called
 
 
+class TestEmailNotification:
+    """SMTP email digest"""
+
+    EMAIL_CONFIG = {
+        "SMTP_HOST": "smtp.test",
+        "SMTP_PORT": 587,
+        "SMTP_USERNAME": "bot@test",
+        "SMTP_PASSWORD": "app-password",
+        "EMAIL_TO": "me@test",
+        "EMAIL_FROM": "bot@test",
+    }
+
+    def _patch_config(self, **overrides):
+        values = {**self.EMAIL_CONFIG, **overrides}
+        patches = [patch.object(Config, k, v) for k, v in values.items()]
+        return patches
+
+    @patch("job_finder.smtplib.SMTP")
+    def test_sends_one_email_with_text_and_html(self, mock_smtp):
+        server = mock_smtp.return_value.__enter__.return_value
+        jobs = [
+            {"title": "Dev & Ops", "link": "https://x.y/1", "source_name": "A"},
+            {"title": "Backend", "link": "https://x.y/2", "source_name": "B"},
+        ]
+        patches = self._patch_config()
+        for p in patches:
+            p.start()
+        try:
+            assert send_email_notification(jobs) is True
+        finally:
+            for p in patches:
+                p.stop()
+
+        mock_smtp.assert_called_once_with("smtp.test", 587, timeout=Config.REQUEST_TIMEOUT)
+        server.starttls.assert_called_once()
+        server.login.assert_called_once_with("bot@test", "app-password")
+        assert server.send_message.call_count == 1
+        msg = server.send_message.call_args[0][0]
+        assert msg["To"] == "me@test"
+        assert msg["From"] == "bot@test"
+        assert msg.is_multipart()
+        types = [part.get_content_type() for part in msg.iter_parts()]
+        assert types == ["text/plain", "text/html"]
+        html_part = msg.get_body(preferencelist=("html",)).get_content()
+        assert "Dev &amp; Ops" in html_part
+        assert "https://x.y/2" in html_part
+
+    @patch("job_finder.smtplib.SMTP")
+    def test_skips_login_without_username(self, mock_smtp):
+        server = mock_smtp.return_value.__enter__.return_value
+        patches = self._patch_config(SMTP_USERNAME=None)
+        for p in patches:
+            p.start()
+        try:
+            assert send_email_notification([{"title": "Dev", "link": "https://x.y/1"}]) is True
+        finally:
+            for p in patches:
+                p.stop()
+        assert not server.login.called
+        assert server.send_message.called
+
+    @patch("job_finder.smtplib.SMTP")
+    def test_returns_false_on_smtp_error(self, mock_smtp):
+        import smtplib as _smtplib
+        mock_smtp.side_effect = _smtplib.SMTPException("auth failed")
+        patches = self._patch_config()
+        for p in patches:
+            p.start()
+        try:
+            assert send_email_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+        finally:
+            for p in patches:
+                p.stop()
+
+    @patch("job_finder.smtplib.SMTP")
+    def test_returns_false_when_unconfigured(self, mock_smtp):
+        patches = self._patch_config(SMTP_HOST=None)
+        for p in patches:
+            p.start()
+        try:
+            assert send_email_notification([{"title": "Dev", "link": "https://x.y/1"}]) is False
+        finally:
+            for p in patches:
+                p.stop()
+        assert not mock_smtp.called
+
+    @patch("job_finder.smtplib.SMTP")
+    def test_send_notifications_skips_email_without_sender(self, mock_smtp):
+        patches = self._patch_config(EMAIL_FROM=None, DISCORD_WEBHOOK_URL=None, TELEGRAM_BOT_TOKEN=None)
+        for p in patches:
+            p.start()
+        try:
+            send_notifications([{"title": "Dev", "link": "https://x.y/1"}])
+        finally:
+            for p in patches:
+                p.stop()
+        assert not mock_smtp.called
 class TestSlackNotification:
     """Slack incoming webhook output"""
 
