@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GitJobHunter: Workflow Generator</title>
-  <meta name="description" content="Generate a GitHub Actions workflow that posts new jobs from public RSS feeds to Discord or Telegram, filtered by your keywords." />
+  <meta name="description" content="Generate a GitHub Actions workflow that posts new jobs from public RSS feeds to Discord, Slack or Telegram, filtered by your keywords." />
   <link rel="stylesheet" href="style.css" />
   <script>
     (function () {
@@ -29,10 +29,10 @@
 
   <main class="container">
     <section class="intro">
-      <h1>Job listings from RSS feeds, posted to Discord or Telegram</h1>
+      <h1>Job listings from RSS feeds, posted to Discord, Slack or Telegram</h1>
       <p class="lead">
         GitJobHunter is a GitHub Action. On a schedule, it reads public job feeds, keeps the titles
-        that match your keywords and posts them to Discord or Telegram. It runs in your own repo on
+        that match your keywords and posts them to Discord, Slack or Telegram. It runs in your own repo on
         GitHub's free Actions minutes.
       </p>
     </section>
@@ -42,14 +42,12 @@
       <form class="panel" id="options" autocomplete="off" onsubmit="return false">
         <section class="group">
           <h2>Send to</h2>
-          <label class="field">
-            <span class="label">Output</span>
-            <select id="output">
-              <option value="discord" selected>Discord</option>
-              <option value="telegram">Telegram</option>
-              <option value="both">Discord and Telegram</option>
-            </select>
-          </label>
+          <div class="outputs" role="group" aria-label="Outputs">
+            <label class="check"><input type="checkbox" id="out-discord" checked /> Discord</label>
+            <label class="check"><input type="checkbox" id="out-slack" /> Slack</label>
+            <label class="check"><input type="checkbox" id="out-telegram" /> Telegram</label>
+          </div>
+          <span class="help">Pick one or more. Each run posts to all of them.</span>
         </section>
 
         <section class="group">
@@ -151,6 +149,10 @@
               <strong>Create a Discord webhook.</strong>
               Server Settings &gt; Integrations &gt; Webhooks &gt; New Webhook. Copy its URL.
             </li>
+            <li data-output="slack">
+              <strong>Create a Slack incoming webhook.</strong>
+              Create an app at <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a>, turn on Incoming Webhooks and add one for your channel. Copy its URL.
+            </li>
             <li data-output="telegram">
               <strong>Create a Telegram bot.</strong>
               Message <code>@BotFather</code>, run <code>/newbot</code> and copy the token.
@@ -158,7 +160,7 @@
             </li>
             <li>
               <strong>Add repository secrets:</strong>
-              <span data-output="discord"><code>DISCORD_WEBHOOK_URL</code></span><span data-output="both-sep">, </span><span data-output="telegram"><code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code></span>.
+              <span id="secret-names"></span>.
               <a id="secret-link" href="https://docs.github.com/actions/security-guides/using-secrets-in-github-actions" target="_blank" rel="noopener">How to add a secret</a>
             </li>
             <li>

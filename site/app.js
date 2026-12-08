@@ -4,7 +4,17 @@
 
   var ACTION_REF = 'ayoubak141/GitJobHunter@v1';
   var FEEDS_PATH = '.github/gitjobhunter-feeds.json';
-  var FIELDS = ['output', 'keywords', 'exclude', 'frequency', 'hour', 'max-jobs'];
+  var FIELDS = ['keywords', 'exclude', 'frequency', 'hour', 'max-jobs'];
+
+  // Order here is the order in the YAML and setup steps
+  var OUTPUTS = [
+    { id: 'discord', secrets: ['DISCORD_WEBHOOK_URL'],
+      inputs: [['discord-webhook', 'DISCORD_WEBHOOK_URL']] },
+    { id: 'slack', secrets: ['SLACK_WEBHOOK_URL'],
+      inputs: [['slack-webhook', 'SLACK_WEBHOOK_URL']] },
+    { id: 'telegram', secrets: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'],
+      inputs: [['telegram-bot-token', 'TELEGRAM_BOT_TOKEN'], ['telegram-chat-id', 'TELEGRAM_CHAT_ID']] }
+  ];
 
   var state = {
     defaultFeeds: [],
@@ -101,9 +111,8 @@
     return Math.min(100, Math.max(1, parseInt($('max-jobs').value, 10) || 25));
   }
 
-  function outputKind() {
-    var v = $('output').value;
-    return v === 'telegram' || v === 'both' ? v : 'discord';
+  function selectedOutputs() {
+    return OUTPUTS.filter(function (o) { return $('out-' + o.id).checked; });
   }
 
   function buildFeedsJson() {
@@ -132,12 +141,11 @@
       '      - uses: ' + ACTION_REF,
       '        with:'
     ];
-    var out = outputKind();
-    if (out !== 'telegram') lines.push('          discord-webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}');
-    if (out !== 'discord') {
-      lines.push('          telegram-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}');
-      lines.push('          telegram-chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}');
-    }
+    selectedOutputs().forEach(function (o) {
+      o.inputs.forEach(function (pair) {
+        lines.push('          ' + pair[0] + ': ${{ secrets.' + pair[1] + ' }}');
+      });
+    });
     if (keywords) lines.push('          keywords: ' + yamlQuote(keywords));
     if (exclude) lines.push('          exclude-keywords: ' + yamlQuote(exclude));
     if (maxJobs() !== 25) lines.push('          max-jobs: ' + yamlQuote(maxJobs()));
@@ -177,10 +185,17 @@
     currentYaml = buildYaml();
     renderYaml($('yaml-out'), currentYaml);
 
-    var out = outputKind();
+    var chosen = selectedOutputs().map(function (o) { return o.id; });
     document.querySelectorAll('[data-output]').forEach(function (node) {
-      var kind = node.getAttribute('data-output');
-      node.hidden = kind === 'both-sep' ? out !== 'both' : (out !== 'both' && out !== kind);
+      node.hidden = chosen.indexOf(node.getAttribute('data-output')) === -1;
+    });
+    var names = [];
+    selectedOutputs().forEach(function (o) { names = names.concat(o.secrets); });
+    var box = $('secret-names');
+    box.textContent = '';
+    names.forEach(function (name, i) {
+      if (i > 0) box.append(i === names.length - 1 ? ' and ' : ', ');
+      box.append(el('code', null, name));
     });
 
     $('hour-field').hidden = $('frequency').value === '6h';
@@ -288,6 +303,8 @@
         : input.defaultValue;
       if (input.value && input.value !== def) p.set(id, input.value);
     });
+    var outs = selectedOutputs().map(function (o) { return o.id; }).join(',');
+    if (outs !== 'discord') p.set('output', outs);
     var off = state.defaultFeeds.filter(function (f) { return state.off[f.url]; })
       .map(function (f) { return f.url; });
     if (off.length) p.set('off', JSON.stringify(off));
@@ -306,6 +323,14 @@
       if (input.tagName === 'SELECT' && !Array.prototype.some.call(input.options, function (o) { return o.value === value; })) return;
       input.value = value;
     });
+    if (p.has('output')) {
+      // 'both' was the old Discord + Telegram value
+      var wanted = p.get('output').replace('both', 'discord,telegram').split(',');
+      var valid = OUTPUTS.filter(function (o) { return wanted.indexOf(o.id) !== -1; });
+      if (valid.length) {
+        OUTPUTS.forEach(function (o) { $('out-' + o.id).checked = valid.indexOf(o) !== -1; });
+      }
+    }
     try {
       JSON.parse(p.get('off') || '[]').forEach(function (u) { state.off[u] = true; });
       JSON.parse(p.get('custom') || '[]').forEach(function (pair) {
@@ -380,6 +405,13 @@
   FIELDS.forEach(function (id) {
     $(id).addEventListener('input', render);
     $(id).addEventListener('change', render);
+  });
+  OUTPUTS.forEach(function (o) {
+    $('out-' + o.id).addEventListener('change', function (e) {
+      // Keep at least one output selected
+      if (!selectedOutputs().length) e.target.checked = true;
+      render();
+    });
   });
   $('custom-add').addEventListener('click', addCustomFeed);
   $('custom-url').addEventListener('keydown', function (e) {
