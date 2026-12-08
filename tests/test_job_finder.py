@@ -494,8 +494,8 @@ class TestSlackNotification:
     def test_posts_one_message_with_title_source_and_link(self, mock_post):
         mock_post.return_value.raise_for_status.return_value = None
         jobs = [
-            {"title": "Dev <Senior>", "source": "Remote & Co", "link": "https://x.y/1"},
-            {"title": "Ops", "source": "Other", "link": "https://x.y/2"},
+            {"title": "Dev <Senior>", "source_name": "Remote & Co", "link": "https://x.y/1"},
+            {"title": "Ops", "source_name": "Other", "link": "https://x.y/2"},
         ]
         with patch.object(Config, "SLACK_WEBHOOK_URL", "https://hooks.slack.test/abc"):
             assert send_slack_notification(jobs) is True
