@@ -11,6 +11,10 @@ inputs:
     description: 'Discord webhook URL. Store it as a repository secret and pass it in.'
     required: false
     default: ''
+  slack-webhook:
+    description: 'Slack incoming webhook URL. Store it as a repository secret and pass it in.'
+    required: false
+    default: ''
   telegram-bot-token:
     description: 'Telegram bot token from @BotFather. Store it as a repository secret and pass it in.'
     required: false
@@ -73,6 +77,7 @@ runs:
       shell: bash
       env:
         DISCORD_WEBHOOK_URL: ${{ inputs.discord-webhook }}
+        SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook }}
         TELEGRAM_BOT_TOKEN: ${{ inputs.telegram-bot-token }}
         TELEGRAM_CHAT_ID: ${{ inputs.telegram-chat-id }}
         KEYWORDS: ${{ inputs.keywords }}
@@ -83,8 +88,12 @@ runs:
       run: |
         has_discord=false
         has_telegram=false
+        has_slack=false
         if [ -n "$DISCORD_WEBHOOK_URL" ]; then
           has_discord=true
+        fi
+        if [ -n "$SLACK_WEBHOOK_URL" ]; then
+          has_slack=true
         fi
         if [ -n "$TELEGRAM_BOT_TOKEN" ] || [ -n "$TELEGRAM_CHAT_ID" ]; then
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
@@ -93,8 +102,8 @@ runs:
           fi
           has_telegram=true
         fi
-        if [ "$has_discord" = false ] && [ "$has_telegram" = false ]; then
-          echo "::error::No output configured. Set discord-webhook or both telegram-bot-token and telegram-chat-id."
+        if [ "$has_discord" = false ] && [ "$has_telegram" = false ] && [ "$has_slack" = false ]; then
+          echo "::error::No output configured. Set discord-webhook, slack-webhook or both telegram-bot-token and telegram-chat-id."
           exit 1
         fi
         if [ -n "$FEEDS_FILE_INPUT" ]; then
