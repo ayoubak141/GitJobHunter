@@ -355,6 +355,20 @@ class TestActionOutputs:
             write_action_outputs([])  # must not raise
 
 
+class TestDiscordDate:
+    """The Posted date is parsed, not cut from the raw RSS string"""
+
+    @patch("job_finder.requests.post")
+    def test_rss_date_shown_as_iso_day(self, mock_post):
+        mock_post.return_value.raise_for_status.return_value = None
+        job = {"title": "Dev", "link": "https://x.y/1", "source_name": "S",
+               "published": "Tue, 08 Dec 2026 10:20:00 +0000"}
+        with patch.object(Config, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook"):
+            assert send_discord_notification([job]) is True
+        description = mock_post.call_args[1]["json"]["embeds"][0]["description"]
+        assert "**Posted:** 2026-12-08" in description
+
+
 class TestDeliveryResult:
     """send_discord_notification reports whether delivery succeeded"""
 

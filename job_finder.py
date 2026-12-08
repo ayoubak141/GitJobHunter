@@ -538,7 +538,10 @@ def send_discord_notification(new_jobs: List[Dict[str, Any]]) -> bool:
             description = f"**Source:** {source_name}\n"
             
             if job.get("published"):
-                published_date = str(job['published'])[:10]  # Keep date short
+                raw_published = str(job['published']).strip()
+                iso_ts = validate_timestamp(raw_published)
+                # 2026-12-08 when the date parses, else the start of the raw string
+                published_date = iso_ts[:10] if iso_ts else raw_published[:16]
                 description += f"**Posted:** {published_date}\n"
             
             description += f"**Job #{i} of {total_jobs}**"
