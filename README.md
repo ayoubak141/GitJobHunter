@@ -1,6 +1,6 @@
 # GitJobHunter
 
-A GitHub Action that reads public job RSS feeds, keeps the listings that match your keywords and posts the new ones to Discord or Telegram.
+A GitHub Action that reads public job RSS feeds, keeps the listings that match your keywords and posts the new ones to Discord, Slack or Telegram.
 
 - Runs on GitHub Actions in your own repo. No server, no account.
 - Public RSS feeds only. No scraping.
@@ -9,6 +9,8 @@ A GitHub Action that reads public job RSS feeds, keeps the listings that match y
 - Outputs the new jobs as JSON for later steps in your workflow.
 
 Generate a workflow file: https://ayoubak141.github.io/GitJobHunter/
+
+<img src="docs/discord-message.png" alt="A GitJobHunter message in Discord listing new jobs with title, source, date and link" width="480">
 
 ## Quick start
 
