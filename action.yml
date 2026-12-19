@@ -43,8 +43,12 @@ inputs:
     description: 'Directory (in your repo) where seen jobs and feed health are stored.'
     required: false
     default: '.gitjobhunter'
+  state-storage:
+    description: 'Where to keep state between runs: "commit" (commit state-dir to the repo) or "cache" (GitHub Actions cache, no commits and no "contents: write"; caches unused for 7 days are deleted).'
+    required: false
+    default: 'commit'
   commit-state:
-    description: 'Commit the state directory back to the repo so jobs are not sent twice. Needs "permissions: contents: write".'
+    description: 'With state-storage "commit", commit the state directory back to the repo so jobs are not sent twice. Needs "permissions: contents: write".'
     required: false
     default: 'true'
   python-version:
@@ -63,6 +67,19 @@ outputs:
 runs:
   using: 'composite'
   steps:
+    - name: Check state storage
+      shell: bash
+      env:
+        STATE_STORAGE: ${{ inputs.state-storage }}
+      run: |
+        case "$STATE_STORAGE" in
+          commit|cache) ;;
+          *)
+            echo "::error::state-storage must be 'commit' or 'cache', got '$STATE_STORAGE'."
+            exit 1
+            ;;
+        esac
+
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
@@ -71,6 +88,16 @@ runs:
     - name: Install GitJobHunter dependencies
       shell: bash
       run: python -m pip install --quiet --disable-pip-version-check -r "$GITHUB_ACTION_PATH/requirements-action.txt"
+
+    - name: Restore state from cache
+      if: inputs.state-storage == 'cache'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ github.workspace }}/${{ inputs.state-dir }}
+        # Every run saves under a new key, so restore the newest one by prefix.
+        key: gitjobhunter-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          gitjobhunter-
 
     - name: Find new jobs
       id: run
@@ -116,8 +143,15 @@ runs:
         export JOBS_OUTPUT_FILE="$RUNNER_TEMP/gitjobhunter/new_jobs.json"
         python "$GITHUB_ACTION_PATH/job_finder.py"
 
+    - name: Save state to cache
+      if: inputs.state-storage == 'cache'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ github.workspace }}/${{ inputs.state-dir }}
+        key: gitjobhunter-${{ github.run_id }}-${{ github.run_attempt }}
+
     - name: Save state
-      if: inputs.commit-state == 'true'
+      if: inputs.state-storage == 'commit' && inputs.commit-state == 'true'
       shell: bash
       env:
         STATE_DIR: ${{ inputs.state-dir }}

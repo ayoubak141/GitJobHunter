@@ -39,3 +39,16 @@ jobs:
         run: |
           echo "new-jobs-count=${{ steps.hunt.outputs.new-jobs-count }}"
           test -f "${{ steps.hunt.outputs.jobs-json }}"
+      - name: Run GitJobHunter with state in the Actions cache
+        id: hunt-cache
+        uses: ./
+        with:
+          discord-webhook: 'https://discord.invalid/webhook-smoke-test'
+          keywords: 'python, devops'
+          max-jobs: '1'
+          state-storage: cache
+          state-dir: .gitjobhunter-cache-smoke
+      - name: Check cached state was written
+        run: |
+          echo "new-jobs-count=${{ steps.hunt-cache.outputs.new-jobs-count }}"
+          test -f .gitjobhunter-cache-smoke/feed_health.json
