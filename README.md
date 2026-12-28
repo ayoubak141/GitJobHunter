@@ -87,8 +87,29 @@ At least one output must be set. If both are set, each run posts to both.
 | `max-jobs` | `25` | Most jobs posted per run. |
 | `feeds-file` | built-in list | Path in your repo to a custom feeds JSON file. |
 | `state-dir` | `.gitjobhunter` | Where seen jobs and feed health are stored in your repo. |
-| `commit-state` | `true` | Commit `state-dir` back to your repo. Turn off only if you keep state another way. |
+| `state-storage` | `commit` | `commit` saves `state-dir` with a commit to your repo. `cache` keeps it in the GitHub Actions cache instead. See [Keeping state in the Actions cache](#keeping-state-in-the-actions-cache). |
+| `commit-state` | `true` | With `state-storage: commit`, commit `state-dir` back to your repo. Turn off only if you keep state another way. |
 | `python-version` | `3.11` | Python version used to run the action. |
+
+## Keeping state in the Actions cache
+
+By default the seen jobs are committed to `state-dir` in your repo, which needs `permissions: contents: write` and adds a commit on each run that finds jobs. With `state-storage: cache` the action keeps `state-dir` in the GitHub Actions cache instead: it restores the newest saved state before the run and saves a new copy after it. No commits are made, so the workflow only needs read access and `actions/checkout` is optional (unless you use `feeds-file`).
+
+```yaml
+permissions:
+  contents: read
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ayoubak141/GitJobHunter@v1
+        with:
+          discord-webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          keywords: 'python, react, devops'
+          state-storage: cache
+```
+
+The trade-off: GitHub deletes caches that haven't been used for 7 days, and evicts old ones when a repo goes over its cache storage limit. If the workflow is paused or disabled for more than a week, the state is gone and the next run starts fresh, posting up to `max-jobs` listings again as on a first run. Each run saves under a new key (`gitjobhunter-<run id>-<attempt>`) and restores the newest one by the `gitjobhunter-` prefix, so old copies pile up until GitHub removes them. If you run several GitJobHunter workflows in one repo with different settings, use the default `commit` storage, since they would share the cached state.
 
 ## Outputs
 
@@ -130,7 +151,7 @@ A feed that fails 5 runs in a row is paused, and one successful fetch turns it b
 2. Skips links it has already seen. These are stored in `state-dir/seen_jobs.json` and pruned after 30 days.
 3. Applies your keyword filters.
 4. Posts the new jobs to each configured output.
-5. Commits the updated state to your repo. If any output fails, the state is not saved and those jobs are retried on the next run.
+5. Commits the updated state to your repo (or saves it to the Actions cache with `state-storage: cache`). If any output fails, the state is not saved and those jobs are retried on the next run.
 
 ## Privacy
 
